@@ -1,0 +1,188 @@
+[gd_scene format=4 uid="uid://baxvfy6len3rh"]
+
+[ext_resource type="Texture2D" uid="uid://b8kpvyx70137h" path="res://Image/MineCar.png" id="1_j2wod"]
+[ext_resource type="PackedScene" uid="uid://co8h0gshtaqow" path="res://Scenes/player.tscn" id="2_v1qfn"]
+
+[sub_resource type="TileMapPattern" id="TileMapPattern_wtcfe"]
+tile_data = PackedInt32Array(0, 0, 3, 65536, 65536, 3, 1, 65536, 3, 65537, 65536, 4)
+
+[sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_wtcfe"]
+texture = ExtResource("1_j2wod")
+8:1/0 = 0
+5:2/0 = 0
+6:2/0 = 0
+7:2/0 = 0
+8:2/0 = 0
+0:3/0 = 0
+1:3/0 = 0
+2:3/0 = 0
+3:3/0 = 0
+4:3/0 = 0
+10:3/0 = 0
+11:3/0 = 0
+12:3/0 = 0
+0:4/0 = 0
+1:4/0 = 0
+2:4/0 = 0
+3:4/0 = 0
+4:4/0 = 0
+5:4/0 = 0
+6:4/0 = 0
+7:4/0 = 0
+8:4/0 = 0
+9:4/0 = 0
+10:4/0 = 0
+11:4/0 = 0
+12:4/0 = 0
+13:4/0 = 0
+0:5/0 = 0
+1:5/0 = 0
+2:5/0 = 0
+3:5/0 = 0
+4:5/0 = 0
+6:5/0 = 0
+8:5/0 = 0
+10:5/0 = 0
+12:5/0 = 0
+0:6/0 = 0
+1:6/0 = 0
+2:6/0 = 0
+3:6/0 = 0
+4:6/0 = 0
+6:6/0 = 0
+7:6/0 = 0
+8:6/0 = 0
+9:6/0 = 0
+11:6/0 = 0
+13:6/0 = 0
+0:7/0 = 0
+1:7/0 = 0
+2:7/0 = 0
+3:7/0 = 0
+4:7/0 = 0
+9:7/0 = 0
+10:7/0 = 0
+11:7/0 = 0
+12:7/0 = 0
+13:7/0 = 0
+
+[sub_resource type="TileSet" id="TileSet_0e48y"]
+sources/0 = SubResource("TileSetAtlasSource_wtcfe")
+pattern_0 = SubResource("TileMapPattern_wtcfe")
+
+[sub_resource type="Gradient" id="Gradient_v1qfn"]
+colors = PackedColorArray(0.7507996, 0.3307145, 0.3377158, 1, 1, 1, 1, 1)
+
+[sub_resource type="GradientTexture2D" id="GradientTexture2D_hh5uf"]
+gradient = SubResource("Gradient_v1qfn")
+fill_from = Vector2(1, 0)
+
+[node name="Node2D" type="Node2D" unique_id=690065189]
+position = Vector2(-136, -98)
+
+[node name="player" type="Sprite2D" parent="." unique_id=1510682611]
+visible = false
+position = Vector2(387, 118)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(128.39996, 23.700012, 15.399963, 26.399994)
+
+[node name="gem1" type="Sprite2D" parent="." unique_id=1060447603]
+visible = false
+position = Vector2(331, 115)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(82.53913, 34.04648, 11.2894745, 12.828957)
+
+[node name="gem2" type="Sprite2D" parent="." unique_id=1175117527]
+visible = false
+position = Vector2(351, 116)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(97.42071, 34.04648, 13.342117, 12.828957)
+
+[node name="gem3" type="Sprite2D" parent="." unique_id=1242992357]
+visible = false
+position = Vector2(365, 116)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(111.78915, 34.04648, 15.907898, 12.315796)
+
+[node name="Minecart1" type="Sprite2D" parent="." unique_id=1077982667]
+visible = false
+position = Vector2(264, 69)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(175.03542, 59.1189, 17.086594, 18.16573)
+
+[node name="Minecart2" type="Sprite2D" parent="." unique_id=1637418917]
+visible = false
+position = Vector2(312, 70)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(175.76546, 107.13977, 16.726852, 17.806015)
+
+[node name="Minecart3" type="Sprite2D" parent="." unique_id=335657644]
+visible = false
+position = Vector2(352, 69)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(159.5752, 79.06998, 16.726852, 17.985878)
+
+[node name="Minecart4" type="Sprite2D" parent="." unique_id=1913830055]
+visible = false
+position = Vector2(210.00002, 69.00001)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(191.7692, 78.90074, 16.546997, 18.525452)
+
+[node name="Minecart5" type="Sprite2D" parent="." unique_id=2012047530]
+visible = false
+position = Vector2(405.00003, 66)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(158.31721, 61.811226, 16.902481, 16.547005)
+
+[node name="Minecart6" type="Sprite2D" parent="." unique_id=1977944885]
+visible = false
+position = Vector2(455, 66)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(192.4845, 60.7365, 16.367126, 18.345592)
+
+[node name="Minecart7" type="Sprite2D" parent="." unique_id=969767916]
+visible = false
+position = Vector2(507, 68)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(145.53885, 108.930435, 16.726868, 17.98587)
+
+[node name="Minecart8" type="Sprite2D" parent="." unique_id=358993359]
+visible = false
+position = Vector2(550, 68)
+scale = Vector2(2.3069768, 2.1846232)
+texture = ExtResource("1_j2wod")
+region_enabled = true
+region_rect = Rect2(207.28723, 110.746574, 15.860291, 16.514305)
+
+[node name="floor" type="TileMapLayer" parent="." unique_id=1977198100]
+position = Vector2(-1048, -527)
+scale = Vector2(5, 5)
+tile_map_data = PackedByteArray("AAASAAoAAAAAAAMAAAASAAsAAAABAAMAAAASAAwAAAAAAAMAAAASAA0AAAABAAMAAAATAAoAAAABAAMAAAATAAsAAAABAAQAAAATAAwAAAABAAMAAAATAA0AAAABAAQAAAAUAAoAAAAAAAMAAAAUAAsAAAABAAMAAAAUAAwAAAAAAAMAAAAUAA0AAAABAAMAAAAQAAoAAAAAAAMAAAAQAAsAAAABAAMAAAAQAAwAAAAAAAMAAAAQAA0AAAABAAMAAAARAAoAAAABAAMAAAARAAwAAAABAAMAAAARAA0AAAABAAQAAAAQAA4AAAAAAAMAAAARAA4AAAABAAMAAAASAA4AAAAAAAMAAAATAA4AAAABAAMAAAAUAA4AAAAAAAMAAAARAAsAAAABAAQAAAA=")
+tile_set = SubResource("TileSet_0e48y")
+
+[node name="player2" parent="." unique_id=3608051 instance=ExtResource("2_v1qfn")]
+position = Vector2(475, 576)
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1427697870]
+z_index = -4096
+position = Vector2(731.75, 428.75)
+scale = Vector2(18.570313, 10.2578125)
+texture = SubResource("GradientTexture2D_hh5uf")
