@@ -1,39 +1,146 @@
 extends CharacterBody2D
 
-# 移動速度
-@export var SPEED: float = 150.0
+enum State { IDLE, MOVE, CHARGE, PUSH }
 
-# 引用動畫節點（請根據你實際的節點名稱修改，例如 $"Sprite2D" 或 $"AnimatedSprite2D"）
-@onready var sprite = $Sprite2D 
+const VISUAL_SCRIPT := preload("res://Assets/Script/player_visual.gd")
+
+@export var SPEED: float = 150.0
+@export var PUSH_GRID_SIZE: float = 64.0
+@export var ADJACENCY_TOLERANCE: float = 1.25
+
+var visual: PlayerVisual
+
+var _state := State.IDLE
+var _push_direction := Vector2.DOWN
+var _facing := Vector2.DOWN
+
+func _ready() -> void:
+    add_to_group("player")
+    _bind_visual()
+
+func _refresh_standing_visual() -> void:
+    visual.refresh_standing_facing(_facing)
+
+func _bind_visual() -> void:
+    var node := get_node_or_null("VisualController")
+    if node == null:
+        visual = PlayerVisual.new()
+        visual.name = "VisualController"
+        add_child(visual)
+        return
+
+    if node.get_script() == null:
+        node.set_script(VISUAL_SCRIPT)
+
+    visual = node as PlayerVisual
+    if visual == null:
+        push_error("VisualController 節點存在，但無法載入 PlayerVisual 腳本。")
+
+func _ensure_visual() -> bool:
+    if visual != null:
+        return true
+    _bind_visual()
+    return visual != null
 
 func _physics_process(_delta: float) -> void:
-	# 1. 獲取輸入向量 (自動處理了斜向移動的速度分配，不會讓斜走變快)
-	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-	
-	# 2. 根據輸入計算速度
-	if direction != Vector2.ZERO:
-		velocity = direction * SPEED
-		_update_animation(direction) # 更新移動動畫與方向
-	else:
-		# 沒有輸入時，平滑減速到 0
-		velocity = velocity.move_toward(Vector2.ZERO, SPEED)
-		_update_idle_animation() # 更新靜止動畫
+    if not _ensure_visual():
+        return
 
-	# 3. 執行移動與碰撞處理 (Top-down 不需要重力，直接滑行即可)
-	move_and_slide()
+    match _state:
+        State.CHARGE:
+            _process_charging()
+        State.PUSH:
+            velocity = Vector2.ZERO
+            move_and_slide()
+        _:
+            _process_locomotion()
 
-# 處理移動時的動畫與翻轉
-func _update_animation(dir: Vector2) -> void:
-	# 如果你用 AnimatedSprite2D，可以在這裡播放跑動動畫
-	# if sprite.has_method("play"): sprite.play("run")
-	
-	# 簡單的左右翻轉（如果你的圖片只有面朝右邊，往左走時自動鏡像）
-	if dir.x > 0:
-		sprite.flip_h = false
-	elif dir.x < 0:
-		sprite.flip_h = true
+func _process_locomotion() -> void:
+    var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
-# 處理靜止時的動畫
-func _update_idle_animation() -> void:
-	# if sprite.has_method("play"): sprite.play("idle")
-	pass
+    if Input.is_action_just_pressed("push_charge"):
+        _begin_charge()
+        return
+
+    if direction != Vector2.ZERO:
+        var was_moving := _state == State.MOVE
+        _state = State.MOVE
+        _facing = _to_cardinal(direction)
+        _push_direction = _facing
+        visual.set_facing_from_vector(direction, true)
+        if not was_moving:
+            visual.enter_move()
+        velocity = direction * SPEED
+    else:
+        if _state == State.MOVE:
+            _state = State.IDLE
+            _refresh_standing_visual()
+        velocity = velocity.move_toward(Vector2.ZERO, SPEED)
+
+    move_and_slide()
+
+func _begin_charge() -> void:
+    _state = State.CHARGE
+    if _facing != Vector2.ZERO:
+        _push_direction = _facing
+    visual.refresh_standing_facing(_push_direction)
+    visual.enter_charge()
+    _process_charging()
+
+func _process_charging() -> void:
+    var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+    if direction != Vector2.ZERO:
+        _push_direction = _to_cardinal(direction)
+        _facing = _push_direction
+        visual.set_facing_from_vector(direction, false, true)
+
+    if Input.is_action_just_released("push_charge"):
+        _finish_charge()
+
+    velocity = Vector2.ZERO
+    move_and_slide()
+
+func _finish_charge() -> void:
+    _state = State.PUSH
+    visual.apply_push_facing(_push_direction)
+    visual.enter_push(_on_push_animation_finished)
+    _execute_push()
+
+func _on_push_animation_finished() -> void:
+    _state = State.IDLE
+    _refresh_standing_visual()
+
+func _execute_push() -> void:
+    var minecart := _find_minecart_in_direction(_push_direction)
+    if minecart == null:
+        print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
+        return
+    if minecart.has_method("get_pushed"):
+        minecart.get_pushed(_push_direction)
+
+func _find_minecart_in_direction(direction: Vector2) -> Node2D:
+    var best: Node2D = null
+    var best_alignment := 0.55
+
+    for cart in get_tree().get_nodes_in_group("minecart"):
+        if not cart is Node2D:
+            continue
+        var offset: Vector2 = cart.global_position - global_position
+        var distance := offset.length()
+        if distance > PUSH_GRID_SIZE * ADJACENCY_TOLERANCE:
+            continue
+        if distance < 1.0:
+            continue
+        if offset.dot(direction) <= 0.0:
+            continue
+        var alignment := offset.normalized().dot(direction)
+        if alignment > best_alignment:
+            best_alignment = alignment
+            best = cart
+
+    return best
+
+func _to_cardinal(direction: Vector2) -> Vector2:
+    if absf(direction.x) >= absf(direction.y):
+        return Vector2.RIGHT if direction.x > 0.0 else Vector2.LEFT
+    return Vector2.DOWN if direction.y > 0.0 else Vector2.UP

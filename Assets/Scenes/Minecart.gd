@@ -1,55 +1,103 @@
 extends CharacterBody2D
 
-const TILE_SIZE = 64
-var is_moving = false
+const TILE_SIZE := 64
+const PUSH_DURATION := 0.2
 
-var inputs = {
-	"ui_right": Vector2.RIGHT,
-	"ui_left": Vector2.LEFT,
-	"ui_up": Vector2.UP,
-	"ui_down": Vector2.DOWN
-}
+var is_moving := false
 
-func _unhandled_input(event: InputEvent) -> void:
-	if is_moving: return
-	
-	for dir_key in inputs:
-		if event.is_action_pressed(dir_key):
-			check_and_action(inputs[dir_key])
+#region agent log
+const _DEBUG_LOG_PATHS: Array[String] = [
+	"res://debug-f175c7.log",
+	"user://debug-f175c7.log",
+]
 
-func check_and_action(direction: Vector2):
-	# 算玩家前方的「那一格正中央」的像素位置
-	var target_pos = global_position + direction * TILE_SIZE
-	
-	# --- 核心關鍵：直接用點檢查目標格子上有什麼物件 ---
-	var space_state = get_world_2d().direct_space_state
-	var query = PhysicsPointQueryParameters2D.new()
-	query.position = target_pos
+func _agent_log(hypothesis_id: String, location: String, message: String, data: Dictionary = {}) -> void:
+	var payload := {
+		"sessionId": "f175c7",
+		"runId": "post-fix",
+		"hypothesisId": hypothesis_id,
+		"location": location,
+		"message": message,
+		"data": data,
+		"timestamp": Time.get_ticks_msec()
+	}
+	var line := JSON.stringify(payload) + "\n"
+	for rel_path in _DEBUG_LOG_PATHS:
+		var path := ProjectSettings.globalize_path(rel_path) if rel_path.begins_with("res://") else rel_path
+		var file := FileAccess.open(path, FileAccess.READ_WRITE)
+		if file == null:
+			file = FileAccess.open(path, FileAccess.WRITE)
+		if file != null:
+			file.seek_end()
+			file.store_string(line)
+			file.close()
+			break
+	print("[debug-f175c7] ", message, " ", data)
+#endregion
+
+func _ready() -> void:
+	add_to_group("minecart")
+
+func get_pushed(direction: Vector2) -> bool:
+	if is_moving:
+		#region agent log
+		_agent_log("PUSH", "Minecart.gd:get_pushed", "rejected busy", {})
+		#endregion
+		return false
+
+	var cardinal := _to_cardinal(direction)
+	var target_pos := global_position + cardinal * TILE_SIZE
+	if not _is_cell_clear(target_pos):
+		#region agent log
+		_agent_log("PUSH", "Minecart.gd:get_pushed", "rejected blocked", {
+			"target": {"x": target_pos.x, "y": target_pos.y}
+		})
+		#endregion
+		return false
+
+	#region agent log
+	_agent_log("PUSH", "Minecart.gd:get_pushed", "accepted", {
+		"direction": {"x": cardinal.x, "y": cardinal.y},
+		"from": {"x": global_position.x, "y": global_position.y},
+		"target": {"x": target_pos.x, "y": target_pos.y}
+	})
+	#endregion
+	_start_move_tween(target_pos)
+	return true
+
+func _is_cell_clear(world_pos: Vector2) -> bool:
+	var space_state := get_world_2d().direct_space_state
+	var query := PhysicsPointQueryParameters2D.new()
+	query.position = world_pos
 	query.collide_with_areas = true
-	
-	var result = space_state.intersect_point(query)
-	
-	# 如果那一格上面有東西
-	if result.size() > 0:
-		for collision in result:
-			var collider = collision.collider
-			
-			# 情況 A：如果前方那一格是礦車
-			if collider.has_method("get_pushed") or "Minecart" in collider.name:
-				# 1. 叫礦車往被推的方向移動一格
-				collider.get_pushed(direction)
-				# 2. 玩家立刻留在原地，完全不執行 start_move_tween
-				return
-				
-			# 情況 B：如果前方那一格是牆壁
-			elif collider.is_in_group("walls"):
-				return # 玩家留在原地
-	else:
-		# 情況 C：前方那格空無一物，玩家才自己移過去
-		start_move_tween(target_pos)
+	query.collide_with_bodies = true
+	query.collision_mask = 1
+	query.exclude = [get_rid()]
 
-func start_move_tween(target_pos: Vector2):
+	for hit in space_state.intersect_point(query):
+		var collider = hit.collider
+		if collider == null or collider == self:
+			continue
+		if collider.is_in_group("player"):
+			continue
+		if collider.is_in_group("walls"):
+			return false
+		if collider.is_in_group("minecart"):
+			return false
+		if collider is CharacterBody2D:
+			return false
+
+	return true
+
+func _start_move_tween(target_pos: Vector2) -> void:
 	is_moving = true
-	var tween = create_tween()
-	tween.tween_property(self, "global_position", target_pos, 0.2)
-	tween.finished.connect(func(): is_moving = false)
+	var tween := create_tween()
+	tween.tween_property(self, "global_position", target_pos, PUSH_DURATION)
+	tween.finished.connect(func() -> void:
+		is_moving = false
+	)
+
+func _to_cardinal(direction: Vector2) -> Vector2:
+	if absf(direction.x) >= absf(direction.y):
+		return Vector2.RIGHT if direction.x > 0.0 else Vector2.LEFT
+	return Vector2.DOWN if direction.y > 0.0 else Vector2.UP
