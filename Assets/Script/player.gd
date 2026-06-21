@@ -83,13 +83,13 @@ func _process_locomotion() -> void:
     move_and_slide()
 
 func _begin_charge() -> void:
-	_state = State.CHARGE
-	_charge_started_at = Time.get_ticks_msec() / 1000.0
-	if _facing != Vector2.ZERO:
-		_push_direction = _facing
-	visual.refresh_standing_facing(_push_direction)
-	visual.enter_charge()
-	_process_charging()
+    _state = State.CHARGE
+    _charge_started_at = Time.get_ticks_msec() / 1000.0
+    if _facing != Vector2.ZERO:
+        _push_direction = _facing
+    visual.refresh_standing_facing(_push_direction)
+    visual.enter_charge()
+    _process_charging()
 
 func _process_charging() -> void:
     var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
@@ -105,34 +105,34 @@ func _process_charging() -> void:
     move_and_slide()
 
 func _finish_charge() -> void:
-	_state = State.PUSH
-	var charge_duration := Time.get_ticks_msec() / 1000.0 - _charge_started_at
-	var push_distance := _charge_duration_to_distance(charge_duration)
-	visual.apply_push_facing(_push_direction)
-	visual.enter_push(_on_push_animation_finished)
-	_execute_push(push_distance)
+    _state = State.PUSH
+    var charge_duration := Time.get_ticks_msec() / 1000.0 - _charge_started_at
+    var push_distance := _charge_duration_to_distance(charge_duration)
+    visual.apply_push_facing(_push_direction)
+    visual.enter_push(_on_push_animation_finished)
+    _execute_push(push_distance)
 
 func _charge_duration_to_distance(charge_duration: float) -> float:
-	if charge_duration <= CHARGE_TIME_MIN:
-		return 0.0
-	if CHARGE_TIME_FULL <= CHARGE_TIME_MIN:
-		return PUSH_GRID_SIZE
-	var ratio := (charge_duration - CHARGE_TIME_MIN) / (CHARGE_TIME_FULL - CHARGE_TIME_MIN)
-	return clampf(ratio, 0.0, 1.0) * PUSH_GRID_SIZE
+    if charge_duration <= CHARGE_TIME_MIN:
+        return 0.0
+    if CHARGE_TIME_FULL <= CHARGE_TIME_MIN:
+        return PUSH_GRID_SIZE
+    var ratio := (charge_duration - CHARGE_TIME_MIN) / (CHARGE_TIME_FULL - CHARGE_TIME_MIN)
+    return clampf(ratio, 0.0, 1.0) * PUSH_GRID_SIZE
 
 func _on_push_animation_finished() -> void:
     _state = State.IDLE
     _refresh_standing_visual()
 
 func _execute_push(push_distance: float) -> void:
-	var minecart := _find_minecart_in_direction(_push_direction)
-	if minecart == null:
-		print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
-		return
-	if push_distance <= 0.0:
-		return
-	if minecart.has_method("get_pushed"):
-		minecart.get_pushed(_push_direction, push_distance)
+    var minecart := _find_minecart_in_direction(_push_direction)
+    if minecart == null:
+        print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
+        return
+    if push_distance <= 0.0:
+        return
+    if minecart.has_method("get_pushed"):
+        minecart.get_pushed(_push_direction, push_distance)
 
 func _find_minecart_in_direction(direction: Vector2) -> Node2D:
     var best: Node2D = null

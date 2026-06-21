@@ -5,7 +5,7 @@
 [ext_resource type="Texture2D" uid="uid://dt10jk3y4s58a" path="res://Assets/Image/00_player-Sheet.png" id="2_7dd06"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_vgqql"]
-size = Vector2(78, 114)
+size = Vector2(78, 66)
 
 [sub_resource type="Animation" id="Animation_38rej"]
 length = 0.001
@@ -166,7 +166,7 @@ vframes = 5
 frame = 6
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1686391373]
-position = Vector2(0, -4)
+position = Vector2(0, 17)
 shape = SubResource("RectangleShape2D_vgqql")
 
 [node name="RayCast2D" type="RayCast2D" parent="." unique_id=125121060]

@@ -4,7 +4,7 @@
 [ext_resource type="Texture2D" uid="uid://b8kpvyx70137h" path="res://Assets/Image/MineCar.png" id="1_ph4uh"]
 
 [sub_resource type="RectangleShape2D" id="RectangleShape2D_ph4uh"]
-size = Vector2(10, 10.599999)
+size = Vector2(7, 3.8)
 
 [node name="Minecart" type="CharacterBody2D" unique_id=1495772156]
 collision_layer = 2
@@ -19,7 +19,7 @@ region_enabled = true
 region_rect = Rect2(175.52097, 59.6276, 16.69719, 17.844795)
 
 [node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1572220147]
-position = Vector2(1, -0.49999905)
+position = Vector2(0.50000024, 0.49999964)
 scale = Vector2(5, 5)
 shape = SubResource("RectangleShape2D_ph4uh")
 
