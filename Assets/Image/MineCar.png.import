@@ -3,15 +3,15 @@
 importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8kpvyx70137h"
-path="res://.godot/imported/MineCar.png-e268fcd9177db8d879db8958840c8919.ctex"
+path="res://.godot/imported/MineCar.png-40dbbb9b95d4b7e8dab9884d462f4b42.ctex"
 metadata={
 "vram_texture": false
 }
 
 [deps]
 
-source_file="res://Image/MineCar.png"
-dest_files=["res://.godot/imported/MineCar.png-e268fcd9177db8d879db8958840c8919.ctex"]
+source_file="res://Assets/Image/MineCar.png"
+dest_files=["res://.godot/imported/MineCar.png-40dbbb9b95d4b7e8dab9884d462f4b42.ctex"]
 
 [params]
 

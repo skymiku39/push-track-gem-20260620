@@ -1,0 +1,24 @@
+[gd_scene format=3 uid="uid://co8h0gshtaqow"]
+
+[ext_resource type="Script" uid="uid://che2n4lkmneyg" path="res://Assets/Script/player.gd" id="1_cvnsp"]
+[ext_resource type="Texture2D" uid="uid://b8kpvyx70137h" path="res://Assets/Image/MineCar.png" id="2_cvnsp"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_vgqql"]
+size = Vector2(78, 114)
+
+[node name="player" type="CharacterBody2D" unique_id=3608051]
+scale = Vector2(0.5, 0.5)
+motion_mode = 1
+script = ExtResource("1_cvnsp")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=1796623085]
+scale = Vector2(5, 5)
+texture = ExtResource("2_cvnsp")
+region_enabled = true
+region_rect = Rect2(127.81981, 22.87965, 16.963898, 26.60249)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1686391373]
+position = Vector2(-1, 5)
+shape = SubResource("RectangleShape2D_vgqql")
+
+[node name="RayCast2D" type="RayCast2D" parent="." unique_id=125121060]

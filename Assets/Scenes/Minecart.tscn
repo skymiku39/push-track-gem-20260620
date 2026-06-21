@@ -1,0 +1,23 @@
+[gd_scene format=3 uid="uid://ryst5kj48hi2"]
+
+[ext_resource type="Script" uid="uid://b7vbx2s7w1kxp" path="res://Assets/Scenes/Minecart.gd" id="1_gd1m3"]
+[ext_resource type="Texture2D" uid="uid://b8kpvyx70137h" path="res://Assets/Image/MineCar.png" id="1_ph4uh"]
+
+[sub_resource type="RectangleShape2D" id="RectangleShape2D_ph4uh"]
+size = Vector2(10, 10.599999)
+
+[node name="Minecart" type="CharacterBody2D" unique_id=1495772156]
+script = ExtResource("1_gd1m3")
+
+[node name="Sprite2D" type="Sprite2D" parent="." unique_id=378645453]
+scale = Vector2(3, 3)
+texture = ExtResource("1_ph4uh")
+region_enabled = true
+region_rect = Rect2(175.52097, 59.6276, 16.69719, 17.844795)
+
+[node name="CollisionShape2D" type="CollisionShape2D" parent="." unique_id=1572220147]
+position = Vector2(1, -0.49999905)
+scale = Vector2(5, 5)
+shape = SubResource("RectangleShape2D_ph4uh")
+
+[node name="RayCast2D" type="RayCast2D" parent="." unique_id=341172875]
