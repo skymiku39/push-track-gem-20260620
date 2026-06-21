@@ -331,6 +331,17 @@ texture = ExtResource("2_mqbpb")
 15:22/0 = 0
 17:22/0 = 0
 3:23/0 = 0
+2:16/0 = 0
+2:17/0 = 0
+1:18/0 = 0
+1:19/0 = 0
+1:20/0 = 0
+0:21/0 = 0
+0:22/0 = 0
+1:21/0 = 0
+3:17/0 = 0
+3:16/0 = 0
+2:15/0 = 0
 
 [sub_resource type="TileSet" id="TileSet_802lj"]
 sources/0 = SubResource("TileSetAtlasSource_xgr2a")
@@ -340,29 +351,36 @@ position = Vector2(-136, -98)
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1427697870]
 z_index = -4096
-position = Vector2(717, 420.00003)
+position = Vector2(708.00006, 419)
 scale = Vector2(4.792682, 2.6619685)
 texture = ExtResource("2_mqbpb")
 region_enabled = true
-region_rect = Rect2(79.81888, -0.9990692, 241.81616, 239.99959)
+region_rect = Rect2(1.3179016, -0.10710907, 239.05487, 240.92047)
 
 [node name="floor" type="TileMapLayer" parent="." unique_id=399542666]
 position = Vector2(813, 455)
 scale = Vector2(3, 3)
-tile_map_data = PackedByteArray("AAD7/wAAAAAFABEAAAD8/wAAAAAGABEAAAD8////AAAFABEAAAD9////AAAGABEAAAD9//7/AAAFABEAAAD+//7/AAAGABEAAAD7//7/AAAFABEAAAD8//7/AAAGABEAAAD9/wAAAAAFABEAAAD+/wAAAAAGABEAAAD8//3/AAAFABEAAAD9//3/AAAGABEAAAD8/wEAAAAFABEAAAD9/wEAAAAGABEAAAD7/wEAAAAGABEAAAD7////AAAGABEAAAD7//3/AAAGABEAAAD+//3/AAAFABEAAAD+////AAAFABEAAAD+/wEAAAAFABEAAAD///7/AAAFABEAAAD//wAAAAAFABEAAAD///3/AAAGABEAAAD/////AAAGABEAAAD//wEAAAAGABEAAAD6/wAAAAAGABEAAAABAP3/AAAGABEAAAAAAP3/AAAFABEAAAA=")
+tile_map_data = PackedByteArray("AAD6/wAAAAAGABEAAAABAP3/AAAGABEAAAD7//7/AAACABAAAAD7////AAACABEAAAD7/wAAAAACABAAAAD8//7/AAADABAAAAD8////AAADABEAAAD8/wAAAAADABAAAAD9//7/AAACABAAAAD9////AAACABEAAAD9/wAAAAACABAAAAD+//7/AAADABAAAAD+////AAADABEAAAD+/wAAAAADABAAAAD///7/AAACABAAAAD/////AAACABEAAAD//wAAAAACABAAAAD7//3/AAACABEAAAD8//3/AAADABEAAAD9//3/AAACABEAAAD+//3/AAADABEAAAD///3/AAACABEAAAD7/wEAAAADABAAAAD8/wEAAAACABAAAAD9/wEAAAADABAAAAD+/wEAAAACABAAAAD//wEAAAADABAAAAD6////AAATAA4AAAA=")
 tile_set = SubResource("TileSet_802lj")
 
 [node name="rail" type="TileMapLayer" parent="." unique_id=1012986535]
+visible = false
 position = Vector2(813, 455)
 scale = Vector2(3, 3)
-tile_map_data = PackedByteArray("AAD6/wAAAAAJABAAAAAAAP3/AAAJABAAAAA=")
+tile_map_data = PackedByteArray("AAAAAP3/AAAJABAAAAD6/wEAAAAJABAAAAABAP3/AAARAA4AAAD5/wEAAAATAA4AAAA=")
+tile_set = SubResource("TileSet_802lj")
+
+[node name="rail_textrue" type="TileMapLayer" parent="." unique_id=1820191604]
+position = Vector2(813, 455)
+scale = Vector2(3, 3)
+tile_map_data = PackedByteArray("AAD7//3/AAACABIAAAA=")
 tile_set = SubResource("TileSet_802lj")
 
 [node name="Minecart" parent="." unique_id=1495772156 instance=ExtResource("4_mqbpb")]
-position = Vector2(837, 325)
+position = Vector2(694, 428)
 
 [node name="player2" parent="." unique_id=3608051 instance=ExtResource("2_v1qfn")]
-position = Vector2(893, 318)
+position = Vector2(745, 422)
 
 [node name="gem1" type="Sprite2D" parent="." unique_id=1060447603]
 position = Vector2(748.00006, 387)
