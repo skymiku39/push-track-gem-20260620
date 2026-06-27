@@ -18,145 +18,145 @@ var _facing := Vector2.DOWN
 var _charge_started_at := 0.0
 
 func _ready() -> void:
-    add_to_group("player")
-    _bind_visual()
+	add_to_group("player")
+	_bind_visual()
 
 func _refresh_standing_visual() -> void:
-    visual.refresh_standing_facing(_facing)
+	visual.refresh_standing_facing(_facing)
 
 func _bind_visual() -> void:
-    var node := get_node_or_null("VisualController")
-    if node == null:
-        visual = PlayerVisual.new()
-        visual.name = "VisualController"
-        add_child(visual)
-        return
+	var node := get_node_or_null("VisualController")
+	if node == null:
+		visual = PlayerVisual.new()
+		visual.name = "VisualController"
+		add_child(visual)
+		return
 
-    if node.get_script() == null:
-        node.set_script(VISUAL_SCRIPT)
+	if node.get_script() == null:
+		node.set_script(VISUAL_SCRIPT)
 
-    visual = node as PlayerVisual
-    if visual == null:
-        push_error("VisualController 節點存在，但無法載入 PlayerVisual 腳本。")
+	visual = node as PlayerVisual
+	if visual == null:
+		push_error("VisualController 節點存在，但無法載入 PlayerVisual 腳本。")
 
 func _ensure_visual() -> bool:
-    if visual != null:
-        return true
-    _bind_visual()
-    return visual != null
+	if visual != null:
+		return true
+	_bind_visual()
+	return visual != null
 
 func _physics_process(_delta: float) -> void:
-    if not _ensure_visual():
-        return
+	if not _ensure_visual():
+		return
 
-    match _state:
-        State.CHARGE:
-            _process_charging()
-        State.PUSH:
-            velocity = Vector2.ZERO
-            move_and_slide()
-        _:
-            _process_locomotion()
+	match _state:
+		State.CHARGE:
+			_process_charging()
+		State.PUSH:
+			velocity = Vector2.ZERO
+			move_and_slide()
+		_:
+			_process_locomotion()
 
 func _process_locomotion() -> void:
-    var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
-    if Input.is_action_just_pressed("push_charge"):
-        _begin_charge()
-        return
+	if Input.is_action_just_pressed("push_charge"):
+		_begin_charge()
+		return
 
-    if direction != Vector2.ZERO:
-        var was_moving := _state == State.MOVE
-        _state = State.MOVE
-        _facing = _to_cardinal(direction)
-        _push_direction = _facing
-        visual.set_facing_from_vector(direction, true)
-        if not was_moving:
-            visual.enter_move()
-        velocity = direction * SPEED
-    else:
-        if _state == State.MOVE:
-            _state = State.IDLE
-            _refresh_standing_visual()
-        velocity = velocity.move_toward(Vector2.ZERO, SPEED)
+	if direction != Vector2.ZERO:
+		var was_moving := _state == State.MOVE
+		_state = State.MOVE
+		_facing = _to_cardinal(direction)
+		_push_direction = _facing
+		visual.set_facing_from_vector(direction, true)
+		if not was_moving:
+			visual.enter_move()
+		velocity = direction * SPEED
+	else:
+		if _state == State.MOVE:
+			_state = State.IDLE
+			_refresh_standing_visual()
+		velocity = velocity.move_toward(Vector2.ZERO, SPEED)
 
-    move_and_slide()
+	move_and_slide()
 
 func _begin_charge() -> void:
-    _state = State.CHARGE
-    _charge_started_at = Time.get_ticks_msec() / 1000.0
-    if _facing != Vector2.ZERO:
-        _push_direction = _facing
-    visual.refresh_standing_facing(_push_direction)
-    visual.enter_charge()
-    _process_charging()
+	_state = State.CHARGE
+	_charge_started_at = Time.get_ticks_msec() / 1000.0
+	if _facing != Vector2.ZERO:
+		_push_direction = _facing
+	visual.refresh_standing_facing(_push_direction)
+	visual.enter_charge()
+	_process_charging()
 
 func _process_charging() -> void:
-    var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
-    if direction != Vector2.ZERO:
-        _push_direction = _to_cardinal(direction)
-        _facing = _push_direction
-        visual.set_facing_from_vector(direction, false, true)
+	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
+	if direction != Vector2.ZERO:
+		_push_direction = _to_cardinal(direction)
+		_facing = _push_direction
+		visual.set_facing_from_vector(direction, false, true)
 
-    if Input.is_action_just_released("push_charge"):
-        _finish_charge()
+	if Input.is_action_just_released("push_charge"):
+		_finish_charge()
 
-    velocity = Vector2.ZERO
-    move_and_slide()
+	velocity = Vector2.ZERO
+	move_and_slide()
 
 func _finish_charge() -> void:
-    _state = State.PUSH
-    var charge_duration := Time.get_ticks_msec() / 1000.0 - _charge_started_at
-    var push_distance := _charge_duration_to_distance(charge_duration)
-    visual.apply_push_facing(_push_direction)
-    visual.enter_push(_on_push_animation_finished)
-    _execute_push(push_distance)
+	_state = State.PUSH
+	var charge_duration := Time.get_ticks_msec() / 1000.0 - _charge_started_at
+	var push_distance := _charge_duration_to_distance(charge_duration)
+	visual.apply_push_facing(_push_direction)
+	visual.enter_push(_on_push_animation_finished)
+	_execute_push(push_distance)
 
 func _charge_duration_to_distance(charge_duration: float) -> float:
-    if charge_duration <= CHARGE_TIME_MIN:
-        return 0.0
-    if CHARGE_TIME_FULL <= CHARGE_TIME_MIN:
-        return PUSH_GRID_SIZE
-    var ratio := (charge_duration - CHARGE_TIME_MIN) / (CHARGE_TIME_FULL - CHARGE_TIME_MIN)
-    return clampf(ratio, 0.0, 1.0) * PUSH_GRID_SIZE
+	if charge_duration <= CHARGE_TIME_MIN:
+		return 0.0
+	if CHARGE_TIME_FULL <= CHARGE_TIME_MIN:
+		return PUSH_GRID_SIZE
+	var ratio := (charge_duration - CHARGE_TIME_MIN) / (CHARGE_TIME_FULL - CHARGE_TIME_MIN)
+	return clampf(ratio, 0.0, 1.0) * PUSH_GRID_SIZE
 
 func _on_push_animation_finished() -> void:
-    _state = State.IDLE
-    _refresh_standing_visual()
+	_state = State.IDLE
+	_refresh_standing_visual()
 
 func _execute_push(push_distance: float) -> void:
-    var minecart := _find_minecart_in_direction(_push_direction)
-    if minecart == null:
-        print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
-        return
-    if push_distance <= 0.0:
-        return
-    if minecart.has_method("get_pushed"):
-        minecart.get_pushed(_push_direction, push_distance)
+	var minecart := _find_minecart_in_direction(_push_direction)
+	if minecart == null:
+		print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
+		return
+	if push_distance <= 0.0:
+		return
+	if minecart.has_method("get_pushed"):
+		minecart.get_pushed(_push_direction, push_distance,self)
 
 func _find_minecart_in_direction(direction: Vector2) -> Node2D:
-    var best: Node2D = null
-    var best_alignment := 0.55
+	var best: Node2D = null
+	var best_alignment := 0.55
 
-    for cart in get_tree().get_nodes_in_group("minecart"):
-        if not cart is Node2D:
-            continue
-        var offset: Vector2 = cart.global_position - global_position
-        var distance := offset.length()
-        if distance > PUSH_GRID_SIZE * ADJACENCY_TOLERANCE:
-            continue
-        if distance < 1.0:
-            continue
-        if offset.dot(direction) <= 0.0:
-            continue
-        var alignment := offset.normalized().dot(direction)
-        if alignment > best_alignment:
-            best_alignment = alignment
-            best = cart
+	for cart in get_tree().get_nodes_in_group("minecart"):
+		if not cart is Node2D:
+			continue
+		var offset: Vector2 = cart.global_position - global_position
+		var distance := offset.length()
+		if distance > PUSH_GRID_SIZE * ADJACENCY_TOLERANCE:
+			continue
+		if distance < 1.0:
+			continue
+		if offset.dot(direction) <= 0.0:
+			continue
+		var alignment := offset.normalized().dot(direction)
+		if alignment > best_alignment:
+			best_alignment = alignment
+			best = cart
 
-    return best
+	return best
 
 func _to_cardinal(direction: Vector2) -> Vector2:
-    if absf(direction.x) >= absf(direction.y):
-        return Vector2.RIGHT if direction.x > 0.0 else Vector2.LEFT
-    return Vector2.DOWN if direction.y > 0.0 else Vector2.UP
+	if absf(direction.x) >= absf(direction.y):
+		return Vector2.RIGHT if direction.x > 0.0 else Vector2.LEFT
+	return Vector2.DOWN if direction.y > 0.0 else Vector2.UP
