@@ -356,12 +356,11 @@ custom_data_layer_0/name = "軌道方向"
 custom_data_layer_0/type = 28
 sources/0 = SubResource("TileSetAtlasSource_xgr2a")
 
-[node name="Node2D" type="Node2D" unique_id=690065189]
-position = Vector2(-136, -98)
+[node name="Node2D" type="Node" unique_id=874265815]
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1427697870]
 z_index = -4096
-position = Vector2(708.00006, 419)
+position = Vector2(794, 397)
 scale = Vector2(4.792682, 2.6619685)
 texture = ExtResource("2_mqbpb")
 region_enabled = true
@@ -387,10 +386,10 @@ tile_map_data = PackedByteArray("AAD8////AAAJABAAAAD7////AAAIABIAAAD7//7/AAAIABE
 tile_set = SubResource("TileSet_802lj")
 
 [node name="Minecart" parent="." unique_id=1495772156 instance=ExtResource("4_mqbpb")]
-position = Vector2(694, 428)
+position = Vector2(712, 418)
 
 [node name="player2" parent="." unique_id=3608051 instance=ExtResource("2_v1qfn")]
-position = Vector2(745, 422)
+position = Vector2(792, 408)
 
 [node name="gem1" type="Sprite2D" parent="." unique_id=1060447603]
 position = Vector2(748.00006, 387)
@@ -400,7 +399,7 @@ region_enabled = true
 region_rect = Rect2(82.53913, 34.04648, 11.2894745, 12.828957)
 
 [node name="gem2" type="Sprite2D" parent="." unique_id=1175117527]
-position = Vector2(651, 432)
+position = Vector2(688.00006, 503)
 scale = Vector2(5, 5)
 texture = ExtResource("1_j2wod")
 region_enabled = true

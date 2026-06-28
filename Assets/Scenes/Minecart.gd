@@ -17,15 +17,18 @@ func _ready() -> void:
 		# 1. 先找看看有沒有叫 "rail_textrue" 的兄弟節點（對照你之前的截圖）
 		if get_parent().has_node("rail_textrue"):
 			tile_map = get_parent().get_node("rail_textrue") as TileMapLayer
+			print("有rail_textrue")
 		# 2. 如果沒有，找看看有沒有叫 "rail" 的節點
 		elif get_parent().has_node("rail"):
 			tile_map = get_parent().get_node("rail") as TileMapLayer
+			print("有rail")
 		# 3. 再沒有，就在上一層父節點中，找第一個型態是 TileMapLayer 的節點
 		else:
 			for child in get_parent().get_children():
 				if child is TileMapLayer:
 					tile_map = child
 					break
+			print("有什麼都沒有")
 					
 	# 如果自動找完還是空的，跳出嚴重警告提示
 	if tile_map == null:
@@ -56,14 +59,24 @@ func get_pushed(direction: Vector2, distance: float = TILE_SIZE, source_body: No
 	var current_tile_has_rail = tile_map.get_cell_tile_data(current_grid) != null
 	var next_tile_has_rail = tile_map.get_cell_tile_data(next_grid) != null
 	
+	# 🛑 【新增這段除錯 Print】 🛑
+	print("--- 礦車尋軌除錯資訊 ---")
+	print("礦車當前像素位置: ", global_position)
+
+	print("推動方向: ", cardinal)
+
+	print("------------------------")
+	
 	if current_tile_has_rail or next_tile_has_rail:
 		# 🚂 【鐵軌模式】前方或腳下有鐵軌，啟動一溜到底演算法（預算整條軌道線路）
 		move_route = _calculate_slide_route(cardinal, source_body)
+		print("前方或腳下有鐵軌，啟動一溜到底演算法")
 	else:
 		# 📦 【普通推箱子模式】前方沒鐵軌，維持原本的只推一格邏輯
 		var target_pos := global_position + cardinal * push_distance
 		if _is_cell_clear(target_pos, source_body):
 			move_route = [global_position, target_pos]
+		print("前方沒鐵軌，維持原本的只推一格邏輯")
 
 	# 如果路徑點小於或等於 1，代表被阻擋或無法移動
 	if move_route.size() <= 1:
