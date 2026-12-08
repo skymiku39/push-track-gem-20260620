@@ -4,41 +4,45 @@ extends CharacterBody2D
 const FALLBACK_CELL_SIZE := 48.0 # 找不到鐵軌圖層時使用；實際格子大小由 TileSet 與圖層縮放算出
 const RAIL_DIRECTION_LAYER := "軌道方向" # TileSet 自訂資料層名稱，內容是兩個開口方向 Array[Vector2]
 const PUSH_DURATION := 0.15 # 一溜到底時，每一格的滑行時間（調快一點比較流暢）
+const BLOCKING_COLLISION_MASK := 0b11 # 第 1 層（玩家、牆）＋第 2 層（礦車）
 
 ## 請在屬性面板中，指派你的鐵軌 TileMapLayer 節點（例如 rail_textrue）
-@export var tile_map: TileMapLayer 
+@export var tile_map: TileMapLayer
+## 開始時把礦車對齊到所在格子的中心，滑行路線才不會從歪的位置出發
+@export var snap_to_cell_on_ready := true
 
 var is_moving := false
 
 func _ready() -> void:
 	add_to_group("minecart")
-	
-	# 💡 【智慧防呆】如果編輯器面板中沒有指派 tile_map，程式自動幫你找
+
+	# 【智慧防呆】如果編輯器面板中沒有指派 tile_map，程式自動幫你找
 	if tile_map == null:
-		# 1. 先找看看有沒有叫 "rail_textrue" 的兄弟節點（對照你之前的截圖）
-		if get_parent().has_node("rail_textrue"):
-			tile_map = get_parent().get_node("rail_textrue") as TileMapLayer
-			print("有rail_textrue")
-		# 2. 如果沒有，找看看有沒有叫 "rail" 的節點
-		elif get_parent().has_node("rail"):
-			tile_map = get_parent().get_node("rail") as TileMapLayer
-			print("有rail")
-		# 3. 再沒有，就在上一層父節點中，找第一個型態是 TileMapLayer 的節點
-		else:
-			for child in get_parent().get_children():
-				if child is TileMapLayer:
-					tile_map = child
-					break
-			print("有什麼都沒有")
-					
-	# 如果自動找完還是空的，跳出嚴重警告提示
+		tile_map = _find_rail_layer()
+
 	if tile_map == null:
 		push_error("錯誤：礦車找不到鐵軌圖層(TileMapLayer)！請確認場景中是否有鐵軌節點。")
+		return
 
+	if snap_to_cell_on_ready:
+		global_position = _cell_to_world(_world_to_cell(global_position))
 
+## 依序找：叫 rail_textrue 的兄弟節點 → 叫 rail 的兄弟節點 → 第一個 TileMapLayer 兄弟節點
+func _find_rail_layer() -> TileMapLayer:
+	var parent := get_parent()
+	if parent == null:
+		return null
+	for layer_name in ["rail_textrue", "rail"]:
+		var layer := parent.get_node_or_null(layer_name) as TileMapLayer
+		if layer != null:
+			return layer
+	for child in parent.get_children():
+		if child is TileMapLayer:
+			return child
+	return null
 
 ## 外部呼叫入口：當玩家推動礦車時觸發
-## 【重要提醒】玩家腳本呼叫時，請記得把玩家自己(self)傳進來，例如：collider.get_pushed(direction, 64, self)
+## 【重要提醒】玩家腳本呼叫時，請記得把玩家自己(self)傳進來，例如：collider.get_pushed(direction, 48, self)
 func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source_body: Node2D = null) -> bool:
 	if is_moving:
 		return false
@@ -56,33 +60,16 @@ func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source
 	# 建立一個陣列來儲存滑行路徑點
 	var move_route: Array[Vector2] = []
 
-	# 檢查「目前踩著的格子」或「即將進入的前方第一格」是不是鐵軌
-	var current_tile_has_rail := false
-	var next_tile_has_rail := false
-	if tile_map:
-		var current_grid := _world_to_cell(global_position)
-		var next_grid := current_grid + Vector2i(cardinal)
-		current_tile_has_rail = tile_map.get_cell_tile_data(current_grid) != null
-		next_tile_has_rail = tile_map.get_cell_tile_data(next_grid) != null
-	
-	# 🛑 【新增這段除錯 Print】 🛑
-	print("--- 礦車尋軌除錯資訊 ---")
-	print("礦車當前像素位置: ", global_position)
-
-	print("推動方向: ", cardinal)
-
-	print("------------------------")
-	
-	if current_tile_has_rail or next_tile_has_rail:
-		# 🚂 【鐵軌模式】前方或腳下有鐵軌，啟動一溜到底演算法（預算整條軌道線路）
+	# 🚂 【鐵軌模式】腳下或前方有鐵軌時，先試著沿軌道一溜到底
+	if _has_rail_at_or_ahead(cardinal):
 		move_route = _calculate_slide_route(cardinal, source_body)
-		print("前方或腳下有鐵軌，啟動一溜到底演算法")
-	else:
-		# 📦 【普通推箱子模式】前方沒鐵軌，維持原本的只推一格邏輯
+
+	# 📦 【普通推箱子模式】沒有鐵軌，或這個方向的軌道走不通（例如從側面推、推出軌道末端）
+	# 就照蓄力距離最多推一格，所以礦車可以被推離鐵軌
+	if move_route.size() <= 1:
 		var target_pos := global_position + cardinal * push_distance
 		if _is_cell_clear(target_pos, source_body):
 			move_route = [global_position, target_pos]
-		print("前方沒鐵軌，維持原本的只推一格邏輯")
 
 	# 如果路徑點小於或等於 1，代表被阻擋或無法移動
 	if move_route.size() <= 1:
@@ -92,34 +79,52 @@ func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source
 	_start_route_tween(move_route)
 	return true
 
-## 【新演算法】沿著鐵軌預算直到末端的完整路線
+## 「目前踩著的格子」或「即將進入的前方第一格」有沒有鐵軌
+func _has_rail_at_or_ahead(cardinal: Vector2) -> bool:
+	if tile_map == null:
+		return false
+	var current_grid := _world_to_cell(global_position)
+	var next_grid := current_grid + Vector2i(cardinal)
+	return tile_map.get_cell_tile_data(current_grid) != null \
+		or tile_map.get_cell_tile_data(next_grid) != null
+
+## 沿著鐵軌預算直到末端的完整路線
 func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Vector2]:
 	var route: Array[Vector2] = [global_position] # 放入起點
-	
+
 	if not tile_map:
 		push_error("礦車腳本忘記指派 TileMapLayer 欄位了！")
 		return route
-		
+
+	if tile_map.tile_set.get_custom_data_layer_by_name(RAIL_DIRECTION_LAYER) < 0:
+		push_error("TileSet 缺少自訂資料層「%s」" % RAIL_DIRECTION_LAYER)
+		return route
+
 	var current_grid := _world_to_cell(global_position)
 	var current_dir := start_dir
+	# 記錄走過的「格子＋行進方向」。封閉的環狀軌道會回到同一個狀態，這時就停下，
+	# 否則迴圈永遠不會結束，遊戲會卡死。結果是礦車繞一圈後停回原處。
+	var visited := {}
 
 	while true:
+		var state := Vector4i(current_grid.x, current_grid.y, int(current_dir.x), int(current_dir.y))
+		if visited.has(state):
+			break
+		visited[state] = true
+
 		var next_grid: Vector2i = current_grid + Vector2i(current_dir)
 		var next_pixel_pos := _cell_to_world(next_grid)
-		
+
 		# A. 物理防撞檢查：每一格都檢查，但會自動無視推車的玩家，避免卡到玩家身體
 		if not _is_cell_clear(next_pixel_pos, source_body):
 			break # 前方有牆壁、障礙物或其他礦車，在這一格停下
-			
+
 		# B. 鐵軌檢查：讀取下一格的 Tile 資料
 		var tile_data := tile_map.get_cell_tile_data(next_grid)
 		if not tile_data:
 			break # 沒鐵軌了，滑行到此結束
-			
+
 		# C. 連通性檢查：讀取在 TileSet 設定的「軌道方向」自訂資料
-		if tile_map.tile_set.get_custom_data_layer_by_name(RAIL_DIRECTION_LAYER) < 0:
-			push_error("TileSet 缺少自訂資料層「%s」" % RAIL_DIRECTION_LAYER)
-			break
 		var connections = tile_data.get_custom_data(RAIL_DIRECTION_LAYER)
 		if connections is not Array or connections.is_empty():
 			break # 這格沒有設定開口方向，視為不是鐵軌
@@ -127,32 +132,36 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 
 		if not entry_dir in connections:
 			break # 軌道開口沒對齊（例如直直撞上橫向鐵軌的側面），撞擊停下
-			
+
 		# D. 自動轉向：找出「不是入口的另一個方向」當作新出口
 		var next_dir := current_dir # 預設直行
 		for conn in connections:
 			if conn != entry_dir:
 				next_dir = conn # 自動拐彎！
 				break
-		
+
 		# E. 記錄這一格的像素座標，並更新狀態繼續往後搜尋
 		current_grid = next_grid
 		current_dir = next_dir
 		route.append(next_pixel_pos)
-		
+
 	return route
 
-## 【原本的物理點探測】優化版：加入了排除推車者的機制，防呆更全面
+## 目標位置能不能進入：沒有其他礦車、牆或實體障礙物。推車的玩家不算障礙。
 func _is_cell_clear(world_pos: Vector2, exclude_body: Node2D = null) -> bool:
+	# 其他礦車用格子判斷，不靠碰撞形狀：礦車的形狀比一格小，沒對齊格子中心時點探測會漏掉
+	if _is_cell_occupied_by_other_cart(world_pos):
+		return false
+
 	var space_state := get_world_2d().direct_space_state
 	var query := PhysicsPointQueryParameters2D.new()
 	query.position = world_pos
 	query.collide_with_areas = true
 	query.collide_with_bodies = true
-	query.collision_mask = 1
-	
+	query.collision_mask = BLOCKING_COLLISION_MASK
+
 	# 設定物理排除名單：排除礦車自己與推車的玩家（避免玩家把第一格卡死）
-	var exceptions = [get_rid()]
+	var exceptions: Array[RID] = [get_rid()]
 	if exclude_body and exclude_body is CollisionObject2D:
 		exceptions.append(exclude_body.get_rid())
 	query.exclude = exceptions
@@ -165,18 +174,30 @@ func _is_cell_clear(world_pos: Vector2, exclude_body: Node2D = null) -> bool:
 			continue
 		if collider.is_in_group("walls"):
 			return false
-		if collider.is_in_group("minecart"):
-			return false
-		if collider is CharacterBody2D:
+		# 任何實體（牆、其他礦車、箱子）與有碰撞的 TileMapLayer 都會擋路；
+		# 沒加進 walls 群組的 Area2D（例如之後的寶石）不擋路
+		if collider is PhysicsBody2D or collider is TileMapLayer:
 			return false
 
 	return true
 
-## 【優化後的動畫系統】利用 Tween 把所有預算好的路徑點串聯起來，做出不間斷的連續滑行與轉彎
+## 目標位置所在的格子裡有沒有別台礦車
+func _is_cell_occupied_by_other_cart(world_pos: Vector2) -> bool:
+	if tile_map == null:
+		return false
+	var cell := _world_to_cell(world_pos)
+	for cart in get_tree().get_nodes_in_group("minecart"):
+		if cart == self or not cart is Node2D:
+			continue
+		if _world_to_cell(cart.global_position) == cell:
+			return true
+	return false
+
+## 利用 Tween 把所有預算好的路徑點串聯起來，做出不間斷的連續滑行與轉彎
 func _start_route_tween(route: Array[Vector2]) -> void:
 	is_moving = true
 	var tween := create_tween()
-	
+
 	# 從第二個點（第一個移動目標）開始依序滑行
 	for i in range(1, route.size()):
 		var target_pos := route[i]
@@ -201,7 +222,7 @@ func _cell_size() -> Vector2:
 		return Vector2(FALLBACK_CELL_SIZE, FALLBACK_CELL_SIZE)
 	return Vector2(tile_map.tile_set.tile_size) * tile_map.global_scale
 
-## 【原本的方向轉換】完整保留
+## 把任意方向轉成上下左右其中之一
 func _to_cardinal(direction: Vector2) -> Vector2:
 	if absf(direction.x) >= absf(direction.y):
 		return Vector2.RIGHT if direction.x > 0.0 else Vector2.LEFT
