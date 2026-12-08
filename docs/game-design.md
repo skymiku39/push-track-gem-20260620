@@ -39,7 +39,7 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 
 | 情況 | 行為 | 狀態 |
 |---|---|---|
-| 腳下或前方一格有鐵軌 | 沿軌道滑到底，每格 0.15 秒，遇到彎道自動轉向 | 🚧 |
+| 腳下或前方一格有鐵軌 | 沿軌道滑到底，每格 0.15 秒，遇到彎道自動轉向 | ✅（[PR #17](https://github.com/skymiku39/push-track-gem-20260620/pull/17)） |
 | 都沒有鐵軌 | 像推箱子一樣，依蓄力距離最多推一格 | ✅ |
 | 滑行或推動中 | 不能再被推 | ✅ |
 
@@ -59,12 +59,13 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 | 種類 | 開口 | 圖塊（atlas 座標） |
 |---|---|---|
 | 橫向直軌 | 左、右 | `9:16`、`9:18` |
-| 縱向直軌 | 上、下 | `8:17` |
-| 彎道 | 右、上 | `8:16` |
-| 彎道 | 左、上 | `10:16` |
-| 彎道 | 右、下 | `8:18` |
-| 彎道 | 左、下 | `10:18` |
-| 🚧 待確認 | 上、`(0,0)` | `10:17`（第二個方向疑似填錯，[#5](https://github.com/skymiku39/push-track-gem-20260620/issues/5)） |
+| 縱向直軌 | 上、下 | `8:17`、`10:17` |
+| 彎道（左上角） | 右、下 | `8:16` |
+| 彎道（右上角） | 左、下 | `10:16` |
+| 彎道（左下角） | 右、上 | `8:18` |
+| 彎道（右下角） | 左、上 | `10:18` |
+
+這 8 個圖塊在圖集裡排成一組 3×3 的環形軌道，中間的 `9:17` 是空的。彎道的方向資料原本上下顛倒，已在 [PR #17](https://github.com/skymiku39/push-track-gem-20260620/pull/17) 修正（[#5](https://github.com/skymiku39/push-track-gem-20260620/issues/5)）。
 
 - ❓ 要不要做岔路（三向或十字），和切換岔路的開關？
 - ❓ 有沒有軌道終點（擋車器）、會斷掉的軌道之類的特殊圖塊？（[#13](https://github.com/skymiku39/push-track-gem-20260620/issues/13)）
@@ -93,8 +94,7 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 
 ## 8. 已知的技術問題
 
-詳見 [CLAUDE.md](../CLAUDE.md) 的「注意事項」。目前會擋住鐵軌滑行的有：
+座標換算、格子大小等容易踩的坑，詳見 [CLAUDE.md](../CLAUDE.md) 的「注意事項」。
 
-1. 程式讀的自訂資料名稱 `connections` 和 TileSet 裡的「軌道方向」不一致。[#2](https://github.com/skymiku39/push-track-gem-20260620/issues/2)
-2. 礦車用全域座標直接呼叫 `local_to_map()`，沒有換算鐵軌圖層的位移和 3 倍縮放。[#3](https://github.com/skymiku39/push-track-gem-20260620/issues/3)
-3. 礦車和玩家的格子大小寫成 64，實際上一格是 48 px。[#4](https://github.com/skymiku39/push-track-gem-20260620/issues/4)
+- 鐵軌滑行跑不起來的四個 bug（[#2](https://github.com/skymiku39/push-track-gem-20260620/issues/2)～[#5](https://github.com/skymiku39/push-track-gem-20260620/issues/5)）已在 [PR #17](https://github.com/skymiku39/push-track-gem-20260620/pull/17) 修正。
+- 還沒處理的：[#6](https://github.com/skymiku39/push-track-gem-20260620/issues/6) 除錯輸出、[#7](https://github.com/skymiku39/push-track-gem-20260620/issues/7) 未使用的檔案、[#9](https://github.com/skymiku39/push-track-gem-20260620/issues/9) 在編輯器手動驗證。
