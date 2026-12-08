@@ -5,7 +5,7 @@ enum State { IDLE, MOVE, CHARGE, PUSH }
 const VISUAL_SCRIPT := preload("res://Assets/Script/player_visual.gd")
 
 @export var SPEED: float = 150.0
-@export var PUSH_GRID_SIZE: float = 64.0
+@export var PUSH_GRID_SIZE: float = 48.0 # 一格在畫面上的大小：TileSet 16 px × 圖層縮放 3
 @export var ADJACENCY_TOLERANCE: float = 1.25
 @export var CHARGE_TIME_MIN: float = 0.05
 @export var CHARGE_TIME_FULL: float = 0.6

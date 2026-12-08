@@ -1,7 +1,8 @@
 extends CharacterBody2D
 
 # --- 常數與屬性設定 ---
-const TILE_SIZE := 64
+const FALLBACK_CELL_SIZE := 48.0 # 找不到鐵軌圖層時使用；實際格子大小由 TileSet 與圖層縮放算出
+const RAIL_DIRECTION_LAYER := "軌道方向" # TileSet 自訂資料層名稱，內容是兩個開口方向 Array[Vector2]
 const PUSH_DURATION := 0.15 # 一溜到底時，每一格的滑行時間（調快一點比較流暢）
 
 ## 請在屬性面板中，指派你的鐵軌 TileMapLayer 節點（例如 rail_textrue）
@@ -38,26 +39,31 @@ func _ready() -> void:
 
 ## 外部呼叫入口：當玩家推動礦車時觸發
 ## 【重要提醒】玩家腳本呼叫時，請記得把玩家自己(self)傳進來，例如：collider.get_pushed(direction, 64, self)
-func get_pushed(direction: Vector2, distance: float = TILE_SIZE, source_body: Node2D = null) -> bool:
+func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source_body: Node2D = null) -> bool:
 	if is_moving:
-		return false
-
-	var push_distance := clampf(distance, 0.0, TILE_SIZE)
-	if push_distance <= 0.0:
 		return false
 
 	# 將任意方向轉換為絕對的上下左右
 	var cardinal := _to_cardinal(direction)
-	
+
+	# 推動距離最多一格；格子大小依推動方向的軸取得
+	var cell_size := _cell_size()
+	var cell_length: float = absf(cell_size.x) if cardinal.x != 0.0 else absf(cell_size.y)
+	var push_distance := clampf(distance, 0.0, cell_length)
+	if push_distance <= 0.0:
+		return false
+
 	# 建立一個陣列來儲存滑行路徑點
 	var move_route: Array[Vector2] = []
-	
+
 	# 檢查「目前踩著的格子」或「即將進入的前方第一格」是不是鐵軌
-	var current_grid := tile_map.local_to_map(global_position)
-	var next_grid := current_grid + Vector2i(cardinal)
-	
-	var current_tile_has_rail = tile_map.get_cell_tile_data(current_grid) != null
-	var next_tile_has_rail = tile_map.get_cell_tile_data(next_grid) != null
+	var current_tile_has_rail := false
+	var next_tile_has_rail := false
+	if tile_map:
+		var current_grid := _world_to_cell(global_position)
+		var next_grid := current_grid + Vector2i(cardinal)
+		current_tile_has_rail = tile_map.get_cell_tile_data(current_grid) != null
+		next_tile_has_rail = tile_map.get_cell_tile_data(next_grid) != null
 	
 	# 🛑 【新增這段除錯 Print】 🛑
 	print("--- 礦車尋軌除錯資訊 ---")
@@ -94,12 +100,12 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 		push_error("礦車腳本忘記指派 TileMapLayer 欄位了！")
 		return route
 		
-	var current_grid := tile_map.local_to_map(global_position)
+	var current_grid := _world_to_cell(global_position)
 	var current_dir := start_dir
-	
+
 	while true:
 		var next_grid: Vector2i = current_grid + Vector2i(current_dir)
-		var next_pixel_pos := tile_map.map_to_local(next_grid)
+		var next_pixel_pos := _cell_to_world(next_grid)
 		
 		# A. 物理防撞檢查：每一格都檢查，但會自動無視推車的玩家，避免卡到玩家身體
 		if not _is_cell_clear(next_pixel_pos, source_body):
@@ -110,10 +116,15 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 		if not tile_data:
 			break # 沒鐵軌了，滑行到此結束
 			
-		# C. 連通性檢查：讀取在 TileSet 設定的 "connections" 自訂資料
-		var connections = tile_data.get_custom_data("connections")
+		# C. 連通性檢查：讀取在 TileSet 設定的「軌道方向」自訂資料
+		if tile_map.tile_set.get_custom_data_layer_by_name(RAIL_DIRECTION_LAYER) < 0:
+			push_error("TileSet 缺少自訂資料層「%s」" % RAIL_DIRECTION_LAYER)
+			break
+		var connections = tile_data.get_custom_data(RAIL_DIRECTION_LAYER)
+		if connections is not Array or connections.is_empty():
+			break # 這格沒有設定開口方向，視為不是鐵軌
 		var entry_dir := -current_dir # 進入這格鐵軌的方向
-		
+
 		if not entry_dir in connections:
 			break # 軌道開口沒對齊（例如直直撞上橫向鐵軌的側面），撞擊停下
 			
@@ -175,6 +186,20 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 	tween.finished.connect(func() -> void:
 		is_moving = false
 	)
+
+## 世界座標 → 鐵軌圖層的格子座標（圖層有位移與縮放，要先轉成圖層的本地座標）
+func _world_to_cell(world_pos: Vector2) -> Vector2i:
+	return tile_map.local_to_map(tile_map.to_local(world_pos))
+
+## 格子座標 → 該格中心的世界座標
+func _cell_to_world(cell: Vector2i) -> Vector2:
+	return tile_map.to_global(tile_map.map_to_local(cell))
+
+## 一格在畫面上的大小：TileSet 的 tile_size 乘上圖層的全域縮放
+func _cell_size() -> Vector2:
+	if tile_map == null or tile_map.tile_set == null:
+		return Vector2(FALLBACK_CELL_SIZE, FALLBACK_CELL_SIZE)
+	return Vector2(tile_map.tile_set.tile_size) * tile_map.global_scale
 
 ## 【原本的方向轉換】完整保留
 func _to_cardinal(direction: Vector2) -> Vector2:
