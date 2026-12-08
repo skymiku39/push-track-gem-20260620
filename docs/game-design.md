@@ -27,7 +27,7 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 - 按住不到 0.05 秒：不推。
 - 0.05～0.6 秒：推動距離依按住的時間線性增加，最多一格。
 - 0.6 秒以上：推一整格。
-- 這個距離只影響「普通推動」。礦車在鐵軌上時，不論蓄力多久都會滑到底。
+- 這個距離只影響「普通推動」。礦車沿鐵軌滑行時，不論蓄力多久都會滑到底。
 - ❓ 既然鐵軌上一律滑到底，蓄力要不要改成別的用途（例如決定滑行速度、推不推得動重的礦車），還是只保留在不在軌道上時的微調？（[#11](https://github.com/skymiku39/push-track-gem-20260620/issues/11)）
 
 ### 推動判定 ✅
@@ -41,16 +41,24 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 |---|---|---|
 | 腳下或前方一格有鐵軌 | 沿軌道滑到底，每格 0.15 秒，遇到彎道自動轉向 | ✅（[PR #17](https://github.com/skymiku39/push-track-gem-20260620/pull/17)） |
 | 都沒有鐵軌 | 像推箱子一樣，依蓄力距離最多推一格 | ✅ |
+| 有鐵軌但這個方向走不通（側推、推出軌道末端、從側面撞上軌道） | 當成普通推動，最多推一格；礦車可以離開鐵軌，也可以再推回去 | ✅（[PR #18](https://github.com/skymiku39/push-track-gem-20260620/pull/18)） |
 | 滑行或推動中 | 不能再被推 | ✅ |
+| 關卡開始時 | 自動對齊所在格子的中心（`snap_to_cell_on_ready`） | ✅（[PR #18](https://github.com/skymiku39/push-track-gem-20260620/pull/18)） |
 
 ### 停下的條件
 
-1. 前方一格有牆（`walls` 群組）、其他礦車，或其他 CharacterBody2D。
+1. 前方一格有其他礦車、牆（`walls` 群組）、任何實體（PhysicsBody2D），或有碰撞的 TileMapLayer。推車的玩家不算；沒加進 `walls` 群組的 Area2D（例如寶石）也不擋路。
 2. 前方一格沒有鐵軌。
 3. 前方鐵軌的開口沒對準（例如從側面撞上橫向直軌）。
+4. 在環狀軌道上繞完一圈，回到出發的格子。
 
-- ❓ 有多台礦車時，礦車互撞要停下、推動對方，還是視為失敗？
-- ❓ 礦車可以被推離鐵軌嗎？推離後還推得回去嗎？（[#12](https://github.com/skymiku39/push-track-gem-20260620/issues/12)）
+### 多台礦車與脫軌
+
+[PR #18](https://github.com/skymiku39/push-track-gem-20260620/pull/18) 先採用最簡單的規則，要改可以在 [#12](https://github.com/skymiku39/push-track-gem-20260620/issues/12) 討論：
+
+- 礦車撞到別台礦車會停在它的前一格，不會推動對方，也不算失敗。
+- 礦車可以被推離鐵軌，推離後還能推回去。
+- ❓ 這樣會不會讓謎題太容易解（隨時可以把礦車搬下軌道）？要不要限制只有特定圖塊能上下軌道？
 
 ## 4. 鐵軌
 
@@ -97,4 +105,5 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 座標換算、格子大小等容易踩的坑，詳見 [CLAUDE.md](../CLAUDE.md) 的「注意事項」。
 
 - 鐵軌滑行跑不起來的四個 bug（[#2](https://github.com/skymiku39/push-track-gem-20260620/issues/2)～[#5](https://github.com/skymiku39/push-track-gem-20260620/issues/5)）已在 [PR #17](https://github.com/skymiku39/push-track-gem-20260620/pull/17) 修正。
-- 還沒處理的：[#6](https://github.com/skymiku39/push-track-gem-20260620/issues/6) 除錯輸出、[#7](https://github.com/skymiku39/push-track-gem-20260620/issues/7) 未使用的檔案、[#9](https://github.com/skymiku39/push-track-gem-20260620/issues/9) 在編輯器手動驗證。
+- 環狀軌道讓遊戲卡死、偵測不到別台礦車、上了鐵軌就無法側推，以及 [#6](https://github.com/skymiku39/push-track-gem-20260620/issues/6) 除錯輸出，已在 [PR #18](https://github.com/skymiku39/push-track-gem-20260620/pull/18) 修正。
+- 還沒處理的：[#7](https://github.com/skymiku39/push-track-gem-20260620/issues/7) 未使用的檔案、[#9](https://github.com/skymiku39/push-track-gem-20260620/issues/9) 在編輯器手動驗證。

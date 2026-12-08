@@ -30,5 +30,6 @@ Godot 4.6 製作的 GameJam 小遊戲：推礦車沿鐵軌滑行、收集寶石�
 - 三個 TileMapLayer（`floor`、`rail`、`rail_textrue`）都放在 `(813, 455)`，並放大 3 倍。TileSet 的格子是預設的 16 px，所以畫面上一格是 48 px。礦車由 `_cell_size()` 從 TileSet 算出格子大小；`player.gd` 的 `PUSH_GRID_SIZE` 是寫死的 48，改縮放時要一起改。
 - 世界座標和格子座標互換時，用 `Minecart.gd` 的 `_world_to_cell()`／`_cell_to_world()`，不要直接呼叫 `local_to_map()`／`map_to_local()`，因為那兩個用的是圖層的本地座標。
 - 鐵軌連通資料放在 TileSet 的自訂資料層「軌道方向」（`Array[Vector2]`，記錄兩個開口方向）。Godot 的 y 軸往下為正：`Vector2(0, -1)` 是上，`Vector2(0, 1)` 是下。新增鐵軌圖塊時，對照圖案確認開口方向。
+- 碰撞層：玩家在第 1 層，礦車在第 2 層。礦車判斷前方能不能走時，別台礦車用所在格子比對，其他障礙用點探測（遮罩涵蓋兩層）；要做會擋礦車的東西，用實體（PhysicsBody2D）或加進 `walls` 群組，不擋路的（例如寶石）用 Area2D。
 - 礦車目前使用的鐵軌層是 `rail_textrue`（名稱拼錯，但場景和程式碼都用這個名字，改名要兩邊一起改）；`rail` 層是隱藏的舊資料。
 - `.godot/` 是編輯器的快取，已經被 ignore，不要提交。
