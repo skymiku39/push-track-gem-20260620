@@ -204,6 +204,7 @@ func _is_cell_occupied_by_other_cart(world_pos: Vector2) -> bool:
 ## 利用 Tween 把所有預算好的路徑點串聯起來，做出不間斷的連續滑行與轉彎
 func _start_route_tween(route: Array[Vector2]) -> void:
 	is_moving = true
+	AudioManager.start_held("cart_roll")
 	var tween := create_tween()
 
 	# 從第二個點（第一個移動目標）開始依序滑行
@@ -211,9 +212,14 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 		var target_pos := route[i]
 		# 每滑行一格消耗固定的 PUSH_DURATION 時間，直線多格時會形成流暢的連續移動
 		tween.tween_property(self, "global_position", target_pos, PUSH_DURATION)
+		# 到達這一格後下一段換了方向，就是轉彎
+		if i + 1 < route.size() and not (route[i + 1] - target_pos).normalized().is_equal_approx((target_pos - route[i - 1]).normalized()):
+			tween.tween_callback(AudioManager.play_sfx.bind("cart_turn"))
 
 	tween.finished.connect(func() -> void:
 		is_moving = false
+		AudioManager.stop_held("cart_roll")
+		AudioManager.play_sfx("cart_stop")
 	)
 
 ## 世界座標 → 鐵軌圖層的格子座標（圖層有位移與縮放，要先轉成圖層的本地座標）

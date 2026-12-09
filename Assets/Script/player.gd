@@ -10,6 +10,8 @@ const VISUAL_SCRIPT := preload("res://Assets/Script/player_visual.gd")
 @export var ADJACENCY_TOLERANCE: float = 1.25
 @export var CHARGE_TIME_MIN: float = 0.05
 @export var CHARGE_TIME_FULL: float = 0.6
+## 走路時兩次腳步聲的間隔（秒）
+@export var FOOTSTEP_INTERVAL: float = 0.32
 
 var visual: PlayerVisual
 
@@ -17,6 +19,7 @@ var _state := State.IDLE
 var _push_direction := Vector2.DOWN
 var _facing := Vector2.DOWN
 var _charge_started_at := 0.0
+var _footstep_cooldown := 0.0
 
 func _ready() -> void:
 	add_to_group("player")
@@ -82,9 +85,21 @@ func _process_locomotion() -> void:
 		velocity = velocity.move_toward(Vector2.ZERO, SPEED)
 
 	move_and_slide()
+	_update_footsteps(direction != Vector2.ZERO)
+
+## 真的有在移動（沒被牆擋住）時才發出腳步聲
+func _update_footsteps(wants_to_move: bool) -> void:
+	if not wants_to_move or get_real_velocity().length() < SPEED * 0.2:
+		_footstep_cooldown = 0.0
+		return
+	_footstep_cooldown -= get_physics_process_delta_time()
+	if _footstep_cooldown <= 0.0:
+		_footstep_cooldown = FOOTSTEP_INTERVAL
+		AudioManager.play_sfx("footstep")
 
 func _begin_charge() -> void:
 	_state = State.CHARGE
+	AudioManager.start_held("charge")
 	_charge_started_at = Time.get_ticks_msec() / 1000.0
 	if _facing != Vector2.ZERO:
 		_push_direction = _facing
@@ -107,6 +122,7 @@ func _process_charging() -> void:
 
 func _finish_charge() -> void:
 	_state = State.PUSH
+	AudioManager.stop_held("charge")
 	var charge_duration := Time.get_ticks_msec() / 1000.0 - _charge_started_at
 	var push_ratio := _charge_duration_to_ratio(charge_duration)
 	visual.apply_push_facing(_push_direction)
@@ -136,12 +152,14 @@ func _execute_push(push_ratio: float) -> void:
 	var minecart := _find_minecart_in_direction(_push_direction)
 	if minecart == null:
 		print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
+		AudioManager.play_sfx("push_fail")
 		return
-	if push_ratio <= 0.0:
-		return
-	if minecart.has_method("get_pushed"):
+	var was_pushed := false
+	if push_ratio > 0.0 and minecart.has_method("get_pushed"):
 		var push_distance := push_ratio * _cell_length_of(minecart, _push_direction)
-		minecart.get_pushed(_push_direction, push_distance, self)
+		was_pushed = minecart.get_pushed(_push_direction, push_distance, self)
+	# 蓄力太短、礦車被擋住或還在滑行時都算沒推動
+	AudioManager.play_sfx("push" if was_pushed else "push_fail")
 
 func _find_minecart_in_direction(direction: Vector2) -> Node2D:
 	var best: Node2D = null

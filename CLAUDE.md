@@ -8,6 +8,7 @@ Godot 4.6 製作的 GameJam 小遊戲：推礦車沿鐵軌滑行、收集寶石�
 - 載入主場景跑一個 frame 後結束（確認腳本能解析、場景能載入，有錯會印出 `SCRIPT ERROR`）：`& "D:\MyProgramFiles\godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe" --headless --path "X:\push-track-gem-20260620" --quit`
 - 要測遊戲邏輯，可以寫一個 `extends SceneTree` 的腳本，載入 `node_2d.tscn` 後直接呼叫礦車的方法，再用 `--headless --path <專案> --script <腳本>` 執行。腳本放在專案外面，不要提交。
 - 主場景是 `Assets/Scenes/node_2d.tscn`。沒有自動化測試，也沒有 CI。
+- 新增或更換音檔、圖片後要匯入才載得到：用 Godot 編輯器開啟專案，或執行 `--headless --path <專案> --import`。`--import` 同樣會啟動編輯器，有下一條的副作用。
 - 不要用 `--headless --editor` 驗證：編輯器會把 `.godot/editor/` 記錄為開啟中的腳本重新存檔，並依本機的編輯器設定把 tab 縮排換成空白，造成整檔的 diff。真的用了，跑完要 `git status` 檢查。
 - 測試腳本要讓 `R` 重新開始能運作時，用 `change_scene_to_file()` 載入主場景（`reload_current_scene()` 需要 `current_scene`）。
 
@@ -18,6 +19,8 @@ Godot 4.6 製作的 GameJam 小遊戲：推礦車沿鐵軌滑行、收集寶石�
 - `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。成功推動時發出 `pushed` 訊號。
 - `Assets/Script/level.gd`：掛在主場景根節點。計算寶石與推動次數、顯示 HUD、全部收集時顯示完成訊息、`R`（`reset_level`）重新開始，並在看得到的地板外圍產生看不見的牆（`FloorWalls`）。
 - `Assets/Script/gem.gd`：掛在寶石的 Sprite2D 上。開始時對齊格子，執行時建立只偵測礦車（第 2 層）的 Area2D，礦車經過就收集。新增寶石時把這個腳本掛上去即可。
+- `Assets/Script/audio_manager.gd`：autoload「AudioManager」，負責背景音樂、環境音與全部音效。一次性音效用 `play_sfx(名稱)`，持續音效（蓄力、礦車滑行）用 `start_held()`／`stop_held()`。事件與檔名的對照表、音量都在這個檔案開頭。
+- `Assets/Audio/`：音檔（`sfx/`、`music/`），來源記在 `Assets/Audio/SOURCES.md`。`tools/make_bgm.py` 是背景音樂的產生腳本。
 - `Assets/Script/TrackTileMap.gd`：早期的鐵軌路徑寫法，目前沒有任何場景使用。
 - `docs/`：遊戲設計文件。
 

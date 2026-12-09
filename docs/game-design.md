@@ -102,7 +102,7 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 - 像素風，貼圖過濾設成 Nearest。
 - 素材：`00_design_260620-Sheet.png`（場景圖塊）、`00_player-Sheet.png`（玩家）、`MineCar.png`（礦車與寶石）。
 - 玩家有四向的待機、走路、蓄力、推動動畫（AnimationPlayer）。✅
-- ❓ 音效：推動、滑行、轉彎、撞擊、收集寶石。
+- 🚧 音效與音樂：已接上蓄力、推動、推動失敗、礦車滑行、轉彎、礦車停下、收集寶石、過關、重新開始的轉場、腳步聲，以及循環的背景音樂與洞窟環境音（`audio_manager.gd`）。音檔是依檔名初選的，還沒試聽定案，多數留有備選（`*_alt`）。來源見 `Assets/Audio/SOURCES.md`。
 - 🚧 UI：左上角有暫定的 HUD（寶石數、推動次數、R 重新開始），用預設字型。正式的樣式在 [#15](https://github.com/skymiku39/push-track-gem-20260620/issues/15) 討論。
 
 ## 8. 已知的技術問題

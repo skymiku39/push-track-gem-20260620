@@ -15,6 +15,10 @@ run/main_scene="uid://baxvfy6len3rh"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
 
+[autoload]
+
+AudioManager="*res://Assets/Script/audio_manager.gd"
+
 [display]
 
 window/size/mode=3

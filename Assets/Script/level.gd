@@ -35,12 +35,17 @@ func _unhandled_input(event: InputEvent) -> void:
 		restart()
 
 func restart() -> void:
+	AudioManager.stop_all_held()
+	AudioManager.play_sfx("transition")
 	get_tree().reload_current_scene()
 
 func _on_gem_collected(_gem: Node) -> void:
 	gems_collected += 1
-	if gems_total > 0 and gems_collected >= gems_total:
+	AudioManager.play_sfx("gem_pickup")
+	if gems_total > 0 and gems_collected >= gems_total and not is_cleared:
 		is_cleared = true
+		# 稍微延後，讓過關音效接在最後一顆寶石的音效後面
+		AudioManager.play_sfx("level_clear", 0.25)
 	_refresh_hud()
 
 func _on_cart_pushed() -> void:
