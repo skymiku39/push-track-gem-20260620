@@ -13,6 +13,8 @@ const SFX_VOICES := 8
 ## 停止持續音效時的淡出時間，避免直接切斷產生爆音
 const HELD_FADE_TIME := 0.08
 const SILENT_DB := -60.0
+## 音效匯流排的低通濾波截止頻率。蓄力、轉彎等音檔的高頻很重，聽起來刺耳，用它壓掉
+const SFX_LOWPASS_HZ := 3200.0
 
 ## 一次性音效：事件名稱 → 檔名。寫成陣列時輪流播放，不會連續兩次播同一個
 const SFX_FILES := {
@@ -24,6 +26,11 @@ const SFX_FILES := {
 	"level_clear": "level_clear.wav",
 	"transition": "transition.wav",
 	"footstep": ["footstep_1.wav", "footstep_2.wav"],
+	# 以下三個先借用既有的音檔，還沒有專屬的音效
+	"rock_break": "cart_stop_alt1.wav",
+	"rail_place": "cart_turn.wav",
+	"rail_remove": "push_alt.wav",
+	"switch": "cart_stop_alt2.wav",
 }
 
 ## 持續音效：用 start_held() 開始、stop_held() 結束。loop 為 true 的會循環到被停止為止
@@ -36,13 +43,17 @@ const HELD_FILES := {
 const VOLUME_DB := {
 	"push": -3.0,
 	"push_fail": -6.0,
-	"cart_stop": -3.0,
-	"cart_turn": -10.0,
-	"gem_pickup": -3.0,
+	"cart_stop": -6.0,
+	"cart_turn": -14.0,
+	"gem_pickup": -9.0,
 	"level_clear": -3.0,
 	"transition": -6.0,
 	"footstep": -14.0,
-	"charge": -8.0,
+	"rock_break": -2.0,
+	"rail_place": -12.0,
+	"rail_remove": -10.0,
+	"switch": -8.0,
+	"charge": -18.0,
 	"cart_roll": -6.0,
 }
 
@@ -73,6 +84,7 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	_ensure_bus(MUSIC_BUS)
 	_ensure_bus(SFX_BUS)
+	_ensure_lowpass(SFX_BUS, SFX_LOWPASS_HZ)
 	_load_sfx()
 	_load_held()
 	_bgm_player = _make_music_player(BGM_FILE, BGM_VOLUME_DB)
@@ -149,6 +161,15 @@ func _ensure_bus(bus_name: String) -> void:
 		return
 	AudioServer.add_bus()
 	AudioServer.set_bus_name(AudioServer.bus_count - 1, bus_name)
+
+func _ensure_lowpass(bus_name: String, cutoff_hz: float) -> void:
+	var bus := AudioServer.get_bus_index(bus_name)
+	for i in AudioServer.get_bus_effect_count(bus):
+		if AudioServer.get_bus_effect(bus, i) is AudioEffectLowPassFilter:
+			return
+	var filter := AudioEffectLowPassFilter.new()
+	filter.cutoff_hz = cutoff_hz
+	AudioServer.add_bus_effect(bus, filter)
 
 func _load_stream(path: String) -> AudioStream:
 	if not ResourceLoader.exists(path):
