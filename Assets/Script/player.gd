@@ -10,6 +10,8 @@ const VISUAL_SCRIPT := preload("res://Assets/Script/player_visual.gd")
 @export var ADJACENCY_TOLERANCE: float = 1.25
 @export var CHARGE_TIME_MIN: float = 0.05
 @export var CHARGE_TIME_FULL: float = 0.6
+## 關閉時按下空白鍵就直接推；開啟時是舊的操作：按住蓄力、放開才推
+@export var require_charge := false
 ## 走路時兩次腳步聲的間隔（秒）
 @export var FOOTSTEP_INTERVAL: float = 0.32
 
@@ -24,6 +26,10 @@ var _footstep_cooldown := 0.0
 func _ready() -> void:
 	add_to_group("player")
 	_bind_visual()
+
+## 目前面對的方向（上下左右其中之一），放置鐵軌用來決定目標格子
+func get_facing() -> Vector2:
+	return _facing
 
 func _refresh_standing_visual() -> void:
 	visual.refresh_standing_facing(_facing)
@@ -66,7 +72,10 @@ func _process_locomotion() -> void:
 	var direction := Input.get_vector("ui_left", "ui_right", "ui_up", "ui_down")
 
 	if Input.is_action_just_pressed("push_charge"):
-		_begin_charge()
+		if require_charge:
+			_begin_charge()
+		else:
+			_push_now()
 		return
 
 	if direction != Vector2.ZERO:
@@ -96,6 +105,16 @@ func _update_footsteps(wants_to_move: bool) -> void:
 	if _footstep_cooldown <= 0.0:
 		_footstep_cooldown = FOOTSTEP_INTERVAL
 		AudioManager.play_sfx("footstep")
+
+## 不蓄力，朝面對的方向直接推
+func _push_now() -> void:
+	_state = State.PUSH
+	if _facing != Vector2.ZERO:
+		_push_direction = _facing
+	velocity = Vector2.ZERO
+	visual.apply_push_facing(_push_direction)
+	visual.enter_push(_on_push_animation_finished)
+	_execute_push(1.0)
 
 func _begin_charge() -> void:
 	_state = State.CHARGE
@@ -151,7 +170,6 @@ func _on_push_animation_finished() -> void:
 func _execute_push(push_ratio: float) -> void:
 	var minecart := _find_minecart_in_direction(_push_direction)
 	if minecart == null:
-		print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
 		AudioManager.play_sfx("push_fail")
 		return
 	var was_pushed := false

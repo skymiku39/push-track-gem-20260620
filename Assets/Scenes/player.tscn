@@ -160,7 +160,7 @@ motion_mode = 1
 script = ExtResource("1_cvnsp")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1796623085]
-scale = Vector2(5, 5)
+scale = Vector2(6, 6)
 texture = ExtResource("2_7dd06")
 hframes = 6
 vframes = 5

@@ -33,6 +33,27 @@ var _facing_vector := Vector2.DOWN
 var _push_callback := Callable()        # 儲存推完動畫後的動態回呼函數
 var _horizontal_mirror_pref := false   # 記憶上一次是朝左(false)還是朝右(true)
 var _active_push_anim := ""            # 當前正在播放的推動畫名稱
+var _charge_material: ShaderMaterial
+
+## 蓄力畫格裡，P 和箭頭佔畫格上方這個比例（80 px 的畫格裡大約是最上面 28 px），以下才是角色
+const CHARGE_ICON_SPLIT := 0.35
+## 推的動畫播放速度（原本的動畫長 0.4～0.6 秒）
+const PUSH_ANIM_SPEED := 1.8
+## mirror 開啟時，只把每個畫格 split 以下的部分左右翻轉
+const CHARGE_SHADER := "shader_type canvas_item;
+uniform vec2 frames = vec2(1.0, 1.0);
+uniform float split = 0.35;
+uniform bool mirror = false;
+void fragment() {
+	vec2 scaled = UV * frames;
+	vec2 cell = floor(scaled);
+	vec2 local = fract(scaled);
+	if (mirror && local.y > split) {
+		local.x = 1.0 - local.x;
+	}
+	COLOR = texture(TEXTURE, (cell + local) / frames) * COLOR.a;
+}
+"
 
 func _ready() -> void:
 	# 監聽動畫播放器：當任何動畫播完時，通知 _on_animation_finished
@@ -179,11 +200,28 @@ func _play_once(anim_name: String) -> void:
 		push_warning("PlayerVisual: 找不到 AnimationPlayer 動畫 '%s'" % anim_name)
 		return
 	anim.loop_mode = Animation.LOOP_NONE
-	animation_player.play(anim_name)
+	# 推的動畫播完之前玩家不能動，播快一點操作才不會卡
+	animation_player.play(anim_name, -1, PUSH_ANIM_SPEED)
 
 ## 套用鏡像翻轉
+## 蓄力動畫的頭上有「P」提示字，整張翻轉會讓 P 左右顛倒。
+## 所以蓄力時不用 flip_h，改用 shader 只翻轉畫格下半部的角色，上面的 P 和箭頭維持原樣。
 func _apply_mirror() -> void:
-	sprite.flip_h = mirrored
+	var charging := state == VisualState.CHARGE
+	sprite.flip_h = mirrored and not charging
+	_ensure_charge_material()
+	_charge_material.set_shader_parameter("mirror", mirrored and charging)
+
+func _ensure_charge_material() -> void:
+	if _charge_material != null:
+		return
+	var shader := Shader.new()
+	shader.code = CHARGE_SHADER
+	_charge_material = ShaderMaterial.new()
+	_charge_material.shader = shader
+	_charge_material.set_shader_parameter("frames", Vector2(sprite.hframes, sprite.vframes))
+	_charge_material.set_shader_parameter("split", CHARGE_ICON_SPLIT)
+	sprite.material = _charge_material
 
 # --- 核心方向決策演算法 ---
 ## 根據傳入的 Vector2，算出應該用哪張素材與要不要翻轉翻轉
