@@ -4,6 +4,8 @@
 [ext_resource type="Texture2D" uid="uid://7xm402yvkjfp" path="res://Assets/Image/00_design_260620-Sheet.png" id="2_mqbpb"]
 [ext_resource type="PackedScene" uid="uid://co8h0gshtaqow" path="res://Assets/Scenes/player.tscn" id="2_v1qfn"]
 [ext_resource type="PackedScene" uid="uid://ryst5kj48hi2" path="res://Assets/Scenes/Minecart.tscn" id="4_mqbpb"]
+[ext_resource type="Script" path="res://Assets/Script/level.gd" id="5_level"]
+[ext_resource type="Script" path="res://Assets/Script/gem.gd" id="6_gem"]
 
 [sub_resource type="TileSetAtlasSource" id="TileSetAtlasSource_xgr2a"]
 texture = ExtResource("2_mqbpb")
@@ -357,6 +359,7 @@ custom_data_layer_0/type = 28
 sources/0 = SubResource("TileSetAtlasSource_xgr2a")
 
 [node name="Node2D" type="Node" unique_id=874265815]
+script = ExtResource("5_level")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1427697870]
 z_index = -4096
@@ -397,6 +400,7 @@ scale = Vector2(5, 5)
 texture = ExtResource("1_j2wod")
 region_enabled = true
 region_rect = Rect2(82.53913, 34.04648, 11.2894745, 12.828957)
+script = ExtResource("6_gem")
 
 [node name="gem2" type="Sprite2D" parent="." unique_id=1175117527]
 position = Vector2(688.00006, 503)
@@ -404,6 +408,7 @@ scale = Vector2(5, 5)
 texture = ExtResource("1_j2wod")
 region_enabled = true
 region_rect = Rect2(97.42071, 34.04648, 13.342117, 12.828957)
+script = ExtResource("6_gem")
 
 [node name="gem3" type="Sprite2D" parent="." unique_id=1242992357]
 position = Vector2(789.00006, 439.00003)
@@ -411,3 +416,7 @@ scale = Vector2(5, 5)
 texture = ExtResource("1_j2wod")
 region_enabled = true
 region_rect = Rect2(111.78915, 34.04648, 15.907898, 12.315796)
+script = ExtResource("6_gem")
+
+[node name="Camera2D" type="Camera2D" parent="."]
+position = Vector2(794, 397)

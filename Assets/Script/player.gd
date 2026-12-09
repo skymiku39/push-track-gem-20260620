@@ -5,7 +5,8 @@ enum State { IDLE, MOVE, CHARGE, PUSH }
 const VISUAL_SCRIPT := preload("res://Assets/Script/player_visual.gd")
 
 @export var SPEED: float = 150.0
-@export var PUSH_GRID_SIZE: float = 48.0 # 一格在畫面上的大小：TileSet 16 px × 圖層縮放 3
+## 找不到礦車的格子大小時才使用；實際推動距離與判定範圍依礦車回報的格子大小計算
+@export var PUSH_GRID_SIZE: float = 48.0
 @export var ADJACENCY_TOLERANCE: float = 1.25
 @export var CHARGE_TIME_MIN: float = 0.05
 @export var CHARGE_TIME_FULL: float = 0.6
@@ -107,32 +108,40 @@ func _process_charging() -> void:
 func _finish_charge() -> void:
 	_state = State.PUSH
 	var charge_duration := Time.get_ticks_msec() / 1000.0 - _charge_started_at
-	var push_distance := _charge_duration_to_distance(charge_duration)
+	var push_ratio := _charge_duration_to_ratio(charge_duration)
 	visual.apply_push_facing(_push_direction)
 	visual.enter_push(_on_push_animation_finished)
-	_execute_push(push_distance)
+	_execute_push(push_ratio)
 
-func _charge_duration_to_distance(charge_duration: float) -> float:
+## 蓄力時間 → 推動距離佔一格的比例（0～1）
+func _charge_duration_to_ratio(charge_duration: float) -> float:
 	if charge_duration <= CHARGE_TIME_MIN:
 		return 0.0
 	if CHARGE_TIME_FULL <= CHARGE_TIME_MIN:
-		return PUSH_GRID_SIZE
+		return 1.0
 	var ratio := (charge_duration - CHARGE_TIME_MIN) / (CHARGE_TIME_FULL - CHARGE_TIME_MIN)
-	return clampf(ratio, 0.0, 1.0) * PUSH_GRID_SIZE
+	return clampf(ratio, 0.0, 1.0)
+
+## 礦車一格的長度；礦車沒有提供時用 PUSH_GRID_SIZE
+func _cell_length_of(cart: Node2D, direction: Vector2) -> float:
+	if cart.has_method("get_cell_length"):
+		return cart.get_cell_length(direction)
+	return PUSH_GRID_SIZE
 
 func _on_push_animation_finished() -> void:
 	_state = State.IDLE
 	_refresh_standing_visual()
 
-func _execute_push(push_distance: float) -> void:
+func _execute_push(push_ratio: float) -> void:
 	var minecart := _find_minecart_in_direction(_push_direction)
 	if minecart == null:
 		print("推動失敗：請走到礦車旁，按住空白鍵蓄力，用方向鍵朝礦車方向瞄準後放開。")
 		return
-	if push_distance <= 0.0:
+	if push_ratio <= 0.0:
 		return
 	if minecart.has_method("get_pushed"):
-		minecart.get_pushed(_push_direction, push_distance,self)
+		var push_distance := push_ratio * _cell_length_of(minecart, _push_direction)
+		minecart.get_pushed(_push_direction, push_distance, self)
 
 func _find_minecart_in_direction(direction: Vector2) -> Node2D:
 	var best: Node2D = null
@@ -143,7 +152,7 @@ func _find_minecart_in_direction(direction: Vector2) -> Node2D:
 			continue
 		var offset: Vector2 = cart.global_position - global_position
 		var distance := offset.length()
-		if distance > PUSH_GRID_SIZE * ADJACENCY_TOLERANCE:
+		if distance > _cell_length_of(cart, direction) * ADJACENCY_TOLERANCE:
 			continue
 		if distance < 1.0:
 			continue

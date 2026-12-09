@@ -11,6 +11,9 @@ const BLOCKING_COLLISION_MASK := 0b11 # 第 1 層（玩家、牆）＋第 2 層�
 ## 開始時把礦車對齊到所在格子的中心，滑行路線才不會從歪的位置出發
 @export var snap_to_cell_on_ready := true
 
+## 成功被推動（開始滑行或移動）時發出，關卡用來計算推動次數
+signal pushed
+
 var is_moving := false
 
 func _ready() -> void:
@@ -50,10 +53,8 @@ func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source
 	# 將任意方向轉換為絕對的上下左右
 	var cardinal := _to_cardinal(direction)
 
-	# 推動距離最多一格；格子大小依推動方向的軸取得
-	var cell_size := _cell_size()
-	var cell_length: float = absf(cell_size.x) if cardinal.x != 0.0 else absf(cell_size.y)
-	var push_distance := clampf(distance, 0.0, cell_length)
+	# 推動距離最多一格
+	var push_distance := clampf(distance, 0.0, get_cell_length(cardinal))
 	if push_distance <= 0.0:
 		return false
 
@@ -77,7 +78,14 @@ func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source
 
 	# 執行連續滑行動畫
 	_start_route_tween(move_route)
+	pushed.emit()
 	return true
+
+## 沿著某個方向一格在畫面上的長度，玩家用來把蓄力比例換算成推動距離
+func get_cell_length(direction: Vector2) -> float:
+	var cell_size := _cell_size()
+	var cardinal := _to_cardinal(direction)
+	return absf(cell_size.x) if cardinal.x != 0.0 else absf(cell_size.y)
 
 ## 「目前踩著的格子」或「即將進入的前方第一格」有沒有鐵軌
 func _has_rail_at_or_ahead(cardinal: Vector2) -> bool:

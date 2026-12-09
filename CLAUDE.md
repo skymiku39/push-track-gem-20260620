@@ -8,12 +8,16 @@ Godot 4.6 製作的 GameJam 小遊戲：推礦車沿鐵軌滑行、收集寶石�
 - 載入主場景跑一個 frame 後結束（確認腳本能解析、場景能載入，有錯會印出 `SCRIPT ERROR`）：`& "D:\MyProgramFiles\godot\Godot_v4.6.2-stable_mono_win64\Godot_v4.6.2-stable_mono_win64_console.exe" --headless --path "X:\push-track-gem-20260620" --quit`
 - 要測遊戲邏輯，可以寫一個 `extends SceneTree` 的腳本，載入 `node_2d.tscn` 後直接呼叫礦車的方法，再用 `--headless --path <專案> --script <腳本>` 執行。腳本放在專案外面，不要提交。
 - 主場景是 `Assets/Scenes/node_2d.tscn`。沒有自動化測試，也沒有 CI。
+- 不要用 `--headless --editor` 驗證：編輯器會把 `.godot/editor/` 記錄為開啟中的腳本重新存檔，並依本機的編輯器設定把 tab 縮排換成空白，造成整檔的 diff。真的用了，跑完要 `git status` 檢查。
+- 測試腳本要讓 `R` 重新開始能運作時，用 `change_scene_to_file()` 載入主場景（`reload_current_scene()` 需要 `current_scene`）。
 
 ## 結構
 
 - `Assets/Script/player.gd`：玩家狀態機（IDLE／MOVE／CHARGE／PUSH）、蓄力，以及尋找相鄰的礦車。
 - `Assets/Script/player_visual.gd`：玩家四向動畫，由 `player.gd` 驅動。
-- `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。
+- `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。成功推動時發出 `pushed` 訊號。
+- `Assets/Script/level.gd`：掛在主場景根節點。計算寶石與推動次數、顯示 HUD、全部收集時顯示完成訊息、`R`（`reset_level`）重新開始，並在看得到的地板外圍產生看不見的牆（`FloorWalls`）。
+- `Assets/Script/gem.gd`：掛在寶石的 Sprite2D 上。開始時對齊格子，執行時建立只偵測礦車（第 2 層）的 Area2D，礦車經過就收集。新增寶石時把這個腳本掛上去即可。
 - `Assets/Script/TrackTileMap.gd`：早期的鐵軌路徑寫法，目前沒有任何場景使用。
 - `docs/`：遊戲設計文件。
 
@@ -27,7 +31,9 @@ Godot 4.6 製作的 GameJam 小遊戲：推礦車沿鐵軌滑行、收集寶石�
 
 ## 注意事項
 
-- 三個 TileMapLayer（`floor`、`rail`、`rail_textrue`）都放在 `(813, 455)`，並放大 3 倍。TileSet 的格子是預設的 16 px，所以畫面上一格是 48 px。礦車由 `_cell_size()` 從 TileSet 算出格子大小；`player.gd` 的 `PUSH_GRID_SIZE` 是寫死的 48，改縮放時要一起改。
+- 三個 TileMapLayer（`floor`、`rail`、`rail_textrue`）都放在 `(813, 455)`，並放大 3 倍。TileSet 的格子是預設的 16 px，所以畫面上一格是 48 px。礦車由 `_cell_size()` 從 TileSet 算出格子大小，玩家的推動距離與判定範圍用礦車的 `get_cell_length()`；`player.gd` 的 `PUSH_GRID_SIZE` 只在礦車沒有提供格子大小時使用。
+- 地板的邊界由 `level.gd` 在執行時產生：`floor` 層裡完全透明的圖塊不算地板（目前 `(-6, 0)`、`(1, -3)` 是誤畫的透明格）。要讓某一格可以走，就在 `floor` 層畫上看得到的圖塊。
+- 繪製順序：玩家和礦車的 `z_index` 是 1，寶石等場景物件是 0，背景是 -4096。
 - 世界座標和格子座標互換時，用 `Minecart.gd` 的 `_world_to_cell()`／`_cell_to_world()`，不要直接呼叫 `local_to_map()`／`map_to_local()`，因為那兩個用的是圖層的本地座標。
 - 鐵軌連通資料放在 TileSet 的自訂資料層「軌道方向」（`Array[Vector2]`，記錄兩個開口方向）。Godot 的 y 軸往下為正：`Vector2(0, -1)` 是上，`Vector2(0, 1)` 是下。新增鐵軌圖塊時，對照圖案確認開口方向。
 - 碰撞層：玩家在第 1 層，礦車在第 2 層。礦車判斷前方能不能走時，別台礦車用所在格子比對，其他障礙用點探測（遮罩涵蓋兩層）；要做會擋礦車的東西，用實體（PhysicsBody2D）或加進 `walls` 群組，不擋路的（例如寶石）用 Area2D。

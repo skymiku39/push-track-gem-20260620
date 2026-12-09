@@ -153,6 +153,7 @@ _data = {
 }
 
 [node name="player" type="CharacterBody2D" unique_id=3608051]
+z_index = 1
 scale = Vector2(0.5, 0.5)
 collision_mask = 3
 motion_mode = 1
