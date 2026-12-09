@@ -15,6 +15,8 @@ const MINECART_LAYER := 2
 @export var snap_to_cell_on_ready := true
 
 var is_collected := false
+## 收集這顆寶石的礦車
+var collected_by: Node = null
 
 func _ready() -> void:
 	add_to_group("gems")
@@ -51,6 +53,7 @@ func _on_body_entered(body: Node) -> void:
 	if is_collected or not body.is_in_group("minecart"):
 		return
 	is_collected = true
+	collected_by = body
 	collected.emit(self)
 	# 收集動畫：往上飄並淡出，之後移除
 	var tween := create_tween().set_parallel(true)

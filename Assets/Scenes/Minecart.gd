@@ -10,11 +10,23 @@ const BLOCKING_COLLISION_MASK := 0b11 # 第 1 層（玩家、牆）＋第 2 層�
 @export var tile_map: TileMapLayer
 ## 開始時把礦車對齊到所在格子的中心，滑行路線才不會從歪的位置出發
 @export var snap_to_cell_on_ready := true
+## 開啟時礦車只能沿著鐵軌的開口移動：腳下的鐵軌要有朝推動方向的開口，前方的鐵軌也要接得上，
+## 不能推離鐵軌，也不能從側面推上另一條鐵軌。關掉就是舊規則（沒有鐵軌時像推箱子一樣一次推一格）。
+@export var rails_only := true
 
 ## 成功被推動（開始滑行或移動）時發出，關卡用來計算推動次數
 signal pushed
+## 滑行結束、停下來時發出，關卡用來判斷有沒有到終點
+signal stopped
+
+## 收到的寶石疊在車斗裡的位置（相對礦車中心，畫面上的像素），超過就從頭疊
+const CARGO_OFFSETS: Array[Vector2] = [Vector2(0, -15), Vector2(-9, -13), Vector2(9, -13), Vector2(-4, -20), Vector2(5, -20)]
+const CARGO_SCALE := 2.0
 
 var is_moving := false
+## 這次滑行最後撞上的可破壞障礙物（breakable 群組），停下時把它撞碎
+var _ram_target: Node = null
+var _cargo_count := 0
 
 func _ready() -> void:
 	add_to_group("minecart")
@@ -60,20 +72,22 @@ func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source
 
 	# 建立一個陣列來儲存滑行路徑點
 	var move_route: Array[Vector2] = []
+	_ram_target = null
 
 	# 🚂 【鐵軌模式】腳下或前方有鐵軌時，先試著沿軌道一溜到底
-	if _has_rail_at_or_ahead(cardinal):
+	if _has_rail_at_or_ahead(cardinal) and (not rails_only or _can_leave_current_cell(cardinal)):
 		move_route = _calculate_slide_route(cardinal, source_body)
 
-	# 📦 【普通推箱子模式】沒有鐵軌，或這個方向的軌道走不通（例如從側面推、推出軌道末端）
-	# 就照蓄力距離最多推一格，所以礦車可以被推離鐵軌
-	if move_route.size() <= 1:
+	# 📦 【普通推箱子模式】只在 rails_only 關掉時使用：沒有鐵軌，或這個方向的軌道走不通
+	# （例如從側面推、推出軌道末端），就照蓄力距離最多推一格，所以礦車可以被推離鐵軌
+	if move_route.size() <= 1 and not rails_only:
 		var target_pos := global_position + cardinal * push_distance
 		if _is_cell_clear(target_pos, source_body):
 			move_route = [global_position, target_pos]
 
-	# 如果路徑點小於或等於 1，代表被阻擋或無法移動
+	# 如果路徑點小於或等於 1，代表被阻擋或無法移動。沒有移動就沒有撞擊力，撞不碎東西
 	if move_route.size() <= 1:
+		_ram_target = null
 		return false
 
 	# 執行連續滑行動畫
@@ -96,6 +110,21 @@ func _has_rail_at_or_ahead(cardinal: Vector2) -> bool:
 	return tile_map.get_cell_tile_data(current_grid) != null \
 		or tile_map.get_cell_tile_data(next_grid) != null
 
+## 腳下的鐵軌有沒有朝這個方向的開口。不在鐵軌上時不限制（讓礦車可以被推上對得上的鐵軌）
+func _can_leave_current_cell(cardinal: Vector2) -> bool:
+	var tile_data := tile_map.get_cell_tile_data(_world_to_cell(global_position))
+	if tile_data == null:
+		return true
+	var connections = tile_data.get_custom_data(RAIL_DIRECTION_LAYER)
+	return connections is Array and cardinal in connections
+
+## 這一格裡屬於某個群組的東西（例如 breakable 的石頭、gate 的閘門），沒有就回傳 null
+func _find_in_group(group: String, cell: Vector2i) -> Node:
+	for node in get_tree().get_nodes_in_group(group):
+		if node is Node2D and _world_to_cell(node.global_position) == cell:
+			return node
+	return null
+
 ## 沿著鐵軌預算直到末端的完整路線
 func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Vector2]:
 	var route: Array[Vector2] = [global_position] # 放入起點
@@ -113,6 +142,8 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 	# 記錄走過的「格子＋行進方向」。封閉的環狀軌道會回到同一個狀態，這時就停下，
 	# 否則迴圈永遠不會結束，遊戲會卡死。結果是礦車繞一圈後停回原處。
 	var visited := {}
+	# 這趟滑行途中壓過開關的次數是不是奇數。壓過開關後，前面的閘門狀態要反過來算
+	var gates_toggled := false
 
 	while true:
 		var state := Vector4i(current_grid.x, current_grid.y, int(current_dir.x), int(current_dir.y))
@@ -123,9 +154,16 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 		var next_grid: Vector2i = current_grid + Vector2i(current_dir)
 		var next_pixel_pos := _cell_to_world(next_grid)
 
+		# A0. 閘門：關著的擋路。閘門沒有碰撞形狀，用格子判斷
+		var gate := _find_in_group("gate", next_grid)
+		if gate != null and bool(gate.get("is_closed")) != gates_toggled:
+			break
+
 		# A. 物理防撞檢查：每一格都檢查，但會自動無視推車的玩家，避免卡到玩家身體
 		if not _is_cell_clear(next_pixel_pos, source_body):
-			break # 前方有牆壁、障礙物或其他礦車，在這一格停下
+			# 前方有牆壁、障礙物或其他礦車，在這一格停下；是可破壞的障礙物就記下來，停下時撞碎
+			_ram_target = _find_in_group("breakable", next_grid)
+			break
 
 		# B. 鐵軌檢查：讀取下一格的 Tile 資料
 		var tile_data := tile_map.get_cell_tile_data(next_grid)
@@ -152,6 +190,8 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 		current_grid = next_grid
 		current_dir = next_dir
 		route.append(next_pixel_pos)
+		if _find_in_group("rail_switch", current_grid) != null:
+			gates_toggled = not gates_toggled
 
 	return route
 
@@ -220,7 +260,23 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 		is_moving = false
 		AudioManager.stop_held("cart_roll")
 		AudioManager.play_sfx("cart_stop")
+		if is_instance_valid(_ram_target) and _ram_target.has_method("ram_hit"):
+			_ram_target.ram_hit()
+		_ram_target = null
+		stopped.emit()
 	)
+
+## 把收到的寶石畫在車斗裡，讓礦車看起來有載東西
+func add_cargo(texture: Texture2D, region: Rect2) -> void:
+	var cargo := Sprite2D.new()
+	cargo.texture = texture
+	cargo.region_enabled = true
+	cargo.region_rect = region
+	cargo.position = CARGO_OFFSETS[_cargo_count % CARGO_OFFSETS.size()]
+	cargo.scale = Vector2.ZERO
+	add_child(cargo)
+	_cargo_count += 1
+	create_tween().tween_property(cargo, "scale", Vector2(CARGO_SCALE, CARGO_SCALE), 0.15)
 
 ## 世界座標 → 鐵軌圖層的格子座標（圖層有位移與縮放，要先轉成圖層的本地座標）
 func _world_to_cell(world_pos: Vector2) -> Vector2i:
