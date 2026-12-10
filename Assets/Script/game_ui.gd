@@ -7,6 +7,7 @@ extends CanvasLayer
 
 const Progress := preload("res://Assets/Script/progress.gd")
 const LevelData := preload("res://Assets/Script/levels.gd")
+const Fonts := preload("res://Assets/Script/fonts.gd")
 const OBJECT_TEXTURE := preload("res://Assets/Image/MineCar.png")
 const SHEET_TEXTURE := preload("res://Assets/Image/00_design_260620-Sheet.png")
 
@@ -62,6 +63,7 @@ func _ready() -> void:
 func setup(p_level: Node) -> void:
 	level = p_level
 	Progress.load_once()
+	Fonts.apply(Progress.font_id)
 	_build()
 	refresh()
 
@@ -442,8 +444,11 @@ func show_main_menu() -> void:
 		{"id": "help", "text": "操作說明"},
 		{"id": "toggle_help", "text": _toggle_text("遊戲中顯示說明", Progress.help_on)},
 		{"id": "toggle_shake", "text": _toggle_text("畫面震動", Progress.shake_on)},
-		{"id": "quit", "text": "離開遊戲"},
+		{"id": "cycle_font", "text": _font_text()},
 	]
+	# 網頁版關不掉分頁，離開只會讓畫面停住
+	if not OS.has_feature("web"):
+		items.append({"id": "quit", "text": "離開遊戲"})
 	open_menu("main", GAME_TITLE, "", GAME_TAGLINE, items, 1, "↑↓ 選擇　　Enter 確定")
 
 func show_pause_menu() -> void:
@@ -455,6 +460,7 @@ func show_pause_menu() -> void:
 		{"id": "help", "text": "操作說明"},
 		{"id": "toggle_help", "text": _toggle_text("遊戲中顯示說明", Progress.help_on)},
 		{"id": "toggle_shake", "text": _toggle_text("畫面震動", Progress.shake_on)},
+		{"id": "cycle_font", "text": _font_text()},
 		{"id": "main_menu", "text": "回主選單"},
 	]
 	open_menu("pause", "暫停", "", "第 %d 關　%s" % [level.level_index + 1, level.level_data().get("name", "")], items)
@@ -510,6 +516,9 @@ func show_ending() -> void:
 func _toggle_text(name: String, on: bool) -> String:
 	return "%s：%s" % [name, "開" if on else "關"]
 
+func _font_text() -> String:
+	return "字型：%s" % Fonts.display_name(Progress.font_id)
+
 func _reopen(id: String) -> void:
 	var keep := _selected
 	match id:
@@ -552,6 +561,11 @@ func _activate() -> void:
 		"toggle_shake":
 			Progress.shake_on = not Progress.shake_on
 			Progress.save()
+			_reopen(menu_id)
+		"cycle_font":
+			Progress.font_id = Fonts.next_id(Progress.font_id)
+			Progress.save()
+			Fonts.apply(Progress.font_id)
 			_reopen(menu_id)
 		"resume":
 			close_menu()
