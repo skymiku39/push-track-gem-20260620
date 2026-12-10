@@ -13,6 +13,7 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
 - 不要用 `--headless --editor` 驗證：編輯器會把 `.godot/editor/` 記錄為開啟中的腳本重新存檔，並依本機的編輯器設定把 tab 縮排換成空白，造成整檔的 diff。真的用了，跑完要 `git status` 檢查。
 - 測試某一關：腳本裡先設定 `load("res://Assets/Script/level.gd").level_index`（並把 `title_seen` 設成 true 跳過主選單），再載入主場景；`level_cell_to_world()` 把關卡資料的座標換成世界座標。遊戲中按 PageDown／PageUp 可以直接換關。
 - 測試腳本要讓 `R` 重新開始能運作時，用 `change_scene_to_file()` 載入主場景（`reload_current_scene()` 需要 `current_scene`）。
+- 網頁版：main 有更新時，`.github/workflows/deploy-web.yml` 自動用 `export_presets.cfg` 的「Web」設定（單執行緒，不需要 COOP／COEP）匯出並部署到 GitHub Pages：https://skymiku39.github.io/push-track-gem-20260620/ 。本機匯出要用一般版的編輯器（`D:\MyProgramFiles\godot\Godot_v4.6.2-stable_win64.exe\Godot_v4.6.2-stable_win64_console.exe`），並裝好 4.6.2 的匯出模板：`--headless --path <專案> --export-release "Web" build/web/index.html`。`build/` 已被 ignore。網頁上用 `OS.has_feature("web")` 判斷，例如主選單不顯示「離開遊戲」。
 
 ## 結構
 
@@ -22,7 +23,9 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
 - `Assets/Script/level.gd`：掛在主場景根節點。開始時依 `levels.gd` 建立目前的關卡（地板、鐵軌、起點終點、礦車、寶石、石頭與零件，並把鏡頭與背景圖對準關卡中央；蓋掉場景裡畫的地圖、礦車與寶石；根節點的 `use_level_data` 關掉就用場景原本的內容），計算寶石與推動次數、寶石全部收集且每台礦車都停在自己的終點時過關並依推動次數給星數，介面交給 `game_ui.gd`、特效交給 `fx.gd`，`Enter` 進下一關、`R`（`reset_level`）重新開始，並在看得到的地板外圍產生看不見的牆（`FloorWalls`）。目前的關卡編號放在 static 變數 `level_index`，重新載入場景後仍保留。
 - `Assets/Script/game_ui.gd`：全部的介面，由 `level.gd` 建立。HUD、零件列、可用 H 開關的提示與操作說明、主選單、暫停選單、選關、過關與全破畫面。選單只用鍵盤操作，開著時會暫停場景樹（這個節點設成暫停時照常運作）。選了會換關的項目時呼叫 `level.ui_action(id)`。
 - `Assets/Script/fx.gd`：畫面震動、粒子、頓格。礦車停下時的 `impact` 訊號、石頭、寶石、零件、開關、過關都會接到這裡。
-- `Assets/Script/progress.gd`：進度與設定的存檔（各關最佳星數、解鎖進度、說明與震動的開關），存在 `user://progress.cfg`。測試腳本一開始要呼叫 `reset_for_test("user://test_progress.cfg")`，才不會動到玩家的存檔。
+- `Assets/Script/fonts.gd`：介面字型（俐方體 11 號、Fusion Pixel、Noto Sans TC），選單可切換。換掉預設主題的字型，所以 Label 不要另外指定字型。網頁版沒有系統字型可以借，字型裡沒有的字會變成方框。
+- `Assets/Fonts/`：字型與授權，來源記在 `SOURCES.md`。Fusion Pixel 與 Noto 是子集：遊戲裡新增中文字後執行 `uv run tools/make_fonts.py` 重新產生，再匯入。
+- `Assets/Script/progress.gd`：進度與設定的存檔（各關最佳星數、解鎖進度、說明與震動的開關、字型），存在 `user://progress.cfg`。測試腳本一開始要呼叫 `reset_for_test("user://test_progress.cfg")`，才不會動到玩家的存檔。
 - `Assets/Script/levels.gd`：全部關卡的資料，每一關是地形與物件兩張文字地圖加上零件數量，符號說明在檔案開頭；鐵軌符號與圖集座標的對照（`RAIL_ATLAS`）也在這裡。新增或修改關卡後要確認解得開。
 - `Assets/Script/rail_builder.gd`：放置鐵軌。關卡有零件時由 `level.gd` 建立，處理 Z／X／C 的輸入、零件數量、預覽與已放零件的標記。目標格子是玩家面對的那一格（`target_cell()`），`act()` 等同按 Z。測試腳本也可以直接呼叫 `place(格子, 種類, 旋轉)`／`remove(格子)`，格子用圖層座標（`level.level_origin` 加上關卡座標）。
 - `Assets/Script/gate.gd`、`Assets/Script/rail_switch.gd`：閘門與開關。閘門沒有碰撞形狀，只擋礦車（`Minecart.gd` 算路線時用格子判斷，並把途中壓到的開關算進去）。
