@@ -18,6 +18,9 @@ const BLOCKING_COLLISION_MASK := 0b11 # 第 1 層（玩家、牆）＋第 2 層�
 signal pushed
 ## 滑行結束、停下來時發出，關卡用來判斷有沒有到終點
 signal stopped
+## 停下時發出，畫面特效用：位置、原本前進的方向、原因、這一趟走了幾格。
+## 原因：rock 撞碎石頭、blocked 撞到東西、gate 被閘門擋住、misaligned 鐵軌開口沒對準、end 滑到盡頭、loop 繞完一圈
+signal impact(at: Vector2, direction: Vector2, reason: String, cells: int)
 
 ## 收到的寶石疊在車斗裡的位置（相對礦車中心，畫面上的像素），超過就從頭疊
 const CARGO_OFFSETS: Array[Vector2] = [Vector2(0, -15), Vector2(-9, -13), Vector2(9, -13), Vector2(-4, -20), Vector2(5, -20)]
@@ -27,6 +30,7 @@ var is_moving := false
 ## 這次滑行最後撞上的可破壞障礙物（breakable 群組），停下時把它撞碎
 var _ram_target: Node = null
 var _cargo_count := 0
+var _stop_reason := "end"
 
 func _ready() -> void:
 	add_to_group("minecart")
@@ -128,6 +132,7 @@ func _find_in_group(group: String, cell: Vector2i) -> Node:
 ## 沿著鐵軌預算直到末端的完整路線
 func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Vector2]:
 	var route: Array[Vector2] = [global_position] # 放入起點
+	_stop_reason = "end"
 
 	if not tile_map:
 		push_error("礦車腳本忘記指派 TileMapLayer 欄位了！")
@@ -148,6 +153,7 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 	while true:
 		var state := Vector4i(current_grid.x, current_grid.y, int(current_dir.x), int(current_dir.y))
 		if visited.has(state):
+			_stop_reason = "loop"
 			break
 		visited[state] = true
 
@@ -157,12 +163,14 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 		# A0. 閘門：關著的擋路。閘門沒有碰撞形狀，用格子判斷
 		var gate := _find_in_group("gate", next_grid)
 		if gate != null and bool(gate.get("is_closed")) != gates_toggled:
+			_stop_reason = "gate"
 			break
 
 		# A. 物理防撞檢查：每一格都檢查，但會自動無視推車的玩家，避免卡到玩家身體
 		if not _is_cell_clear(next_pixel_pos, source_body):
 			# 前方有牆壁、障礙物或其他礦車，在這一格停下；是可破壞的障礙物就記下來，停下時撞碎
 			_ram_target = _find_in_group("breakable", next_grid)
+			_stop_reason = "rock" if _ram_target != null else "blocked"
 			break
 
 		# B. 鐵軌檢查：讀取下一格的 Tile 資料
@@ -177,6 +185,7 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 		var entry_dir := -current_dir # 進入這格鐵軌的方向
 
 		if not entry_dir in connections:
+			_stop_reason = "misaligned"
 			break # 軌道開口沒對齊（例如直直撞上橫向鐵軌的側面），撞擊停下
 
 		# D. 自動轉向：找出「不是入口的另一個方向」當作新出口
@@ -263,6 +272,8 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 		if is_instance_valid(_ram_target) and _ram_target.has_method("ram_hit"):
 			_ram_target.ram_hit()
 		_ram_target = null
+		var last_direction := (route[route.size() - 1] - route[route.size() - 2]).normalized()
+		impact.emit(global_position, last_direction, _stop_reason, route.size() - 1)
 		stopped.emit()
 	)
 
@@ -277,6 +288,10 @@ func add_cargo(texture: Texture2D, region: Rect2) -> void:
 	add_child(cargo)
 	_cargo_count += 1
 	create_tween().tween_property(cargo, "scale", Vector2(CARGO_SCALE, CARGO_SCALE), 0.15)
+
+## 某個世界座標落在哪一格。玩家用來判斷礦車是不是在自己面對的那一格
+func cell_of(world_pos: Vector2) -> Vector2i:
+	return _world_to_cell(world_pos)
 
 ## 世界座標 → 鐵軌圖層的格子座標（圖層有位移與縮放，要先轉成圖層的本地座標）
 func _world_to_cell(world_pos: Vector2) -> Vector2i:

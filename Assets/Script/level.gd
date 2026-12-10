@@ -1,8 +1,8 @@
 extends Node
 
-## 關卡控制：依 levels.gd 的資料建立關卡、計算寶石與推動次數、顯示 HUD、
-## 全部收集時過關並切到下一關、按 R 重新開始。
-## 掛在關卡場景的根節點上。勝負條件還在討論（#10），這裡先用「收集全部寶石」當作過關。
+## 關卡控制：依 levels.gd 的資料建立關卡、計算寶石與推動次數、判定過關與星數。
+## 介面（HUD、選單、說明）交給 game_ui.gd，畫面特效交給 fx.gd，進度存檔在 progress.gd。
+## 掛在關卡場景的根節點上。
 
 const LevelData := preload("res://Assets/Script/levels.gd")
 const MINECART_SCENE := preload("res://Assets/Scenes/Minecart.tscn")
@@ -11,7 +11,11 @@ const ROCK_SCRIPT := preload("res://Assets/Script/breakable_rock.gd")
 const RAIL_BUILDER_SCRIPT := preload("res://Assets/Script/rail_builder.gd")
 const GATE_SCRIPT := preload("res://Assets/Script/gate.gd")
 const SWITCH_SCRIPT := preload("res://Assets/Script/rail_switch.gd")
-const GAME_TITLE := "礦坑推推車"
+const UI_SCRIPT := preload("res://Assets/Script/game_ui.gd")
+const FX_SCRIPT := preload("res://Assets/Script/fx.gd")
+const Progress := preload("res://Assets/Script/progress.gd")
+## 三種寶石的代表色，收集時的粒子用
+const GEM_COLORS: Array[Color] = [Color("5fd3f3"), Color("e86cf0"), Color("e5486f")]
 ## 有兩台礦車的關卡，用顏色區分礦車和各自的終點：1 號紅、2 號藍
 const CART_TINTS := {1: Color(1.0, 0.72, 0.72), 2: Color(0.62, 0.8, 1.0)}
 const GOAL_LABEL_COLORS := {1: Color("ff8fa3"), 2: Color("8fc2ff")}
@@ -38,8 +42,10 @@ const BACKGROUND_PIT_CENTER := Vector2(120.6, 126.3) # 礦坑中心在背景圖�
 static var level_index := 0
 ## 已經過關的關卡成績：關卡編號 → {"pushes": 推動次數, "stars": 星數}，重玩同一關會蓋掉
 static var results := {}
-## 標題畫面只在第一次進遊戲時顯示
+## 主選單只在還沒看過時顯示：第一次進遊戲，或從選單選「回主選單」之後
 static var title_seen := false
+## 測試用：不是空的時候，用這份資料取代 levels.gd 裡目前這一關，方便單獨測某個機關
+static var override_level := {}
 
 static func total_pushes() -> int:
 	var total := 0
@@ -77,59 +83,86 @@ var stars := 0
 ## 放置鐵軌的控制節點；這一關沒有零件時是 null
 var rail_builder: Node2D
 
+## 介面與特效
+var ui: CanvasLayer
+var fx: Node2D
+
 var _level := {}
-var _status_label: Label
-var _message_label: Label
-var _hint_label: Label
-var _overlay: CanvasLayer
+var _level_center := Vector2.ZERO
+## 這一關過關要不要記進存檔。用 override_level 載入的測試關卡不記
+var _records_progress := false
 
 func _ready() -> void:
+	# 上一個場景可能是在選單開著（暫停）或頓格途中離開的
+	get_tree().paused = false
+	Engine.time_scale = 1.0
+	fx = FX_SCRIPT.new()
+	fx.name = "Fx"
+	fx.camera = get_node_or_null("Camera2D") as Camera2D
+	add_child(fx)
 	if floor_layer == null:
 		floor_layer = get_node_or_null("floor") as TileMapLayer
 	if rail_layer == null:
 		rail_layer = get_node_or_null("rail_textrue") as TileMapLayer
+	_records_progress = use_level_data and override_level.is_empty()
 	if use_level_data and floor_layer != null and rail_layer != null:
 		level_index = clampi(level_index, 0, LevelData.LEVELS.size() - 1)
-		_build_level(LevelData.LEVELS[level_index])
+		_build_level(LevelData.LEVELS[level_index] if override_level.is_empty() else override_level)
 	if build_floor_walls and floor_layer != null:
 		_build_floor_walls()
-	_build_hud()
+	ui = UI_SCRIPT.new()
+	ui.name = "GameUI"
+	add_child(ui)
+	ui.setup(self)
 	for gem in get_tree().get_nodes_in_group("gems"):
 		gems_total += 1
 		gem.collected.connect(_on_gem_collected)
 	for cart in get_tree().get_nodes_in_group("minecart"):
 		if cart.has_signal("pushed"):
-			cart.pushed.connect(_on_cart_pushed)
+			cart.pushed.connect(_on_cart_pushed.bind(cart))
 		if cart.has_signal("stopped"):
 			cart.stopped.connect(_check_cleared)
-	_refresh_hud()
-	if use_level_data and not title_seen and level_index == 0:
-		_show_title()
+		if cart.has_signal("impact"):
+			cart.impact.connect(fx.cart_impact)
+	_refresh_ui()
+	if use_level_data and not title_seen:
+		title_seen = true
+		ui.show_main_menu()
 
-func _unhandled_input(event: InputEvent) -> void:
-	if event.is_action_pressed("reset_level"):
-		get_viewport().set_input_as_handled()
-		restart()
-		return
-	if not use_level_data or not event is InputEventKey or not event.pressed or event.echo:
-		return
-	match (event as InputEventKey).keycode:
-		KEY_ENTER, KEY_KP_ENTER:
-			if _overlay != null and not is_cleared:
-				get_viewport().set_input_as_handled()
-				_close_title()
-			elif is_cleared:
-				get_viewport().set_input_as_handled()
-				next_level()
-		# 測試用：不用過關就能換關
-		KEY_PAGEDOWN:
-			get_viewport().set_input_as_handled()
-			go_to_level(level_index + 1)
-		KEY_PAGEUP:
-			get_viewport().set_input_as_handled()
-			go_to_level(level_index - 1)
+func _refresh_ui() -> void:
+	if ui != null:
+		ui.refresh()
+
+## 目前這一關的資料（levels.gd 裡的那一筆）
+func level_data() -> Dictionary:
+	return _level
+
+## 介面選了會影響關卡的項目時呼叫
+func ui_action(id: String) -> void:
+	match id:
+		"start":
+			# 有進度就從還沒過的那一關開始；已經在那一關而且還沒動過就直接開始
+			var target := mini(Progress.unlocked - 1, LevelData.LEVELS.size() - 1) if Progress.has_progress() else 0
+			if target != level_index or push_count > 0 or is_cleared:
+				go_to_level(target)
+		"next":
+			next_level()
+		"restart":
+			restart()
+		"main_menu":
+			title_seen = false
+			restart()
+		"quit":
+			get_tree().quit()
+		_:
+			if id.begins_with("level:"):
+				go_to_level(int(id.trim_prefix("level:")))
+			elif id.begins_with("skip:"):
+				go_to_level(level_index + int(id.trim_prefix("skip:")))
 
 func restart() -> void:
+	get_tree().paused = false
+	Engine.time_scale = 1.0
 	AudioManager.stop_all_held()
 	AudioManager.play_sfx("transition")
 	get_tree().reload_current_scene()
@@ -175,6 +208,7 @@ func _build_level(data: Dictionary) -> void:
 	var center_cell := floor_layer.to_local(center) / tile_size
 	level_origin = Vector2i((center_cell - Vector2(width, tiles.size()) / 2.0).round())
 	var level_center := floor_layer.to_global((Vector2(level_origin) + Vector2(width, tiles.size()) / 2.0) * tile_size)
+	_level_center = level_center
 	if camera != null:
 		camera.global_position = level_center
 	var background := get_node_or_null("Sprite2D") as Sprite2D
@@ -232,6 +266,7 @@ func _build_level(data: Dictionary) -> void:
 					switch.cell_size = cell_px
 					switch.position = world_pos
 					add_child(switch)
+					switch.pressed.connect(_on_switch_pressed.bind(world_pos))
 				"T":
 					var gate: Node2D = GATE_SCRIPT.new()
 					gate.cell_size = cell_px
@@ -252,6 +287,7 @@ func _build_level(data: Dictionary) -> void:
 					rock.cell_size = (Vector2(floor_layer.tile_set.tile_size) * floor_layer.global_scale).abs()
 					rock.position = world_pos
 					add_child(rock)
+					rock.broken.connect(fx.rock_break.bind(world_pos))
 				"P":
 					var player := get_tree().get_first_node_in_group("player") as Node2D
 					if player != null:
@@ -263,32 +299,40 @@ func _build_level(data: Dictionary) -> void:
 		rail_builder.name = "RailBuilder"
 		add_child(rail_builder)
 		rail_builder.setup(floor_layer, rail_layer, parts, get_tree().get_first_node_in_group("player") as Node2D)
-		rail_builder.changed.connect(_refresh_hud)
+		rail_builder.changed.connect(_refresh_ui)
+		rail_builder.piece_changed.connect(fx.rail_changed)
 
 func _on_gem_collected(gem: Node) -> void:
 	gems_collected += 1
 	AudioManager.play_sfx("gem_pickup")
+	if gem is Sprite2D:
+		var color_index := GEM_REGIONS.find(gem.region_rect)
+		fx.gem_pickup(gem.global_position, GEM_COLORS[color_index] if color_index >= 0 else Color.WHITE)
 	var cart: Node = gem.get("collected_by")
 	if cart != null and cart.has_method("add_cargo") and gem is Sprite2D:
 		cart.add_cargo(gem.texture, gem.region_rect)
 	_check_cleared()
-	_refresh_hud()
+	_refresh_ui()
 
 ## 過關條件：寶石全部收集，而且每台礦車都停在自己的終點上
 func _check_cleared() -> void:
 	if is_cleared or gems_total <= 0 or gems_collected < gems_total:
 		return
 	if not _all_goals_reached():
-		_refresh_hud()
+		_refresh_ui()
 		return
 	is_cleared = true
-	stars = _stars_for(push_count)
+	stars = stars_for(push_count)
 	results[level_index] = {"pushes": push_count, "stars": stars}
-	if use_level_data and is_last_level():
-		get_tree().create_timer(1.2).timeout.connect(_show_ending)
+	if _records_progress:
+		Progress.record(level_index, stars)
+	fx.level_clear(_level_center)
+	fx.shake(3.0, 0.2)
+	# 等最後的動畫播一下再跳出過關畫面
+	get_tree().create_timer(0.9).timeout.connect(_show_clear_card)
 	# 稍微延後，讓過關音效接在最後一顆寶石的音效後面
 	AudioManager.play_sfx("level_clear", 0.25)
-	_refresh_hud()
+	_refresh_ui()
 
 func _all_goals_reached() -> bool:
 	for cart_id in goals:
@@ -302,20 +346,18 @@ func _all_goals_reached() -> bool:
 	return true
 
 ## 推動次數換成星數：不超過目標 3 顆星，多 1～2 次 2 顆星，其餘 1 顆星。沒設目標的關卡一律 3 顆星
-func _stars_for(pushes: int) -> int:
+func stars_for(pushes: int) -> int:
 	var par := int(_level.get("par", 0))
 	if par <= 0 or pushes <= par:
 		return 3
 	return 2 if pushes <= par + 2 else 1
 
-func _stars_text(count: int) -> String:
-	return "★".repeat(count) + "☆".repeat(3 - count)
-
-func _on_cart_pushed() -> void:
+func _on_cart_pushed(cart: Node2D) -> void:
+	fx.burst(cart.global_position + Vector2(0, 14), Color("d9c8b4"), 7, 110.0, 0.3, 4.0, Vector2.UP, 180.0, 160.0)
 	if is_cleared:
 		return
 	push_count += 1
-	_refresh_hud()
+	_refresh_ui()
 
 ## 在地板外圍的每一格放一個看不見的方塊碰撞（第 1 層、walls 群組）
 func _build_floor_walls() -> void:
@@ -361,68 +403,6 @@ func _is_visible_tile(cell: Vector2i) -> bool:
 	var used := image.get_region(region).get_used_rect()
 	return used.size != Vector2i.ZERO
 
-func _build_hud() -> void:
-	var layer := CanvasLayer.new()
-	layer.name = "HUD"
-	add_child(layer)
-
-	_status_label = Label.new()
-	_status_label.position = Vector2(16, 12)
-	_status_label.add_theme_font_size_override("font_size", 20)
-	_status_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_status_label.add_theme_constant_override("outline_size", 6)
-	layer.add_child(_status_label)
-
-	_message_label = Label.new()
-	_message_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_TOP)
-	_message_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_message_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_message_label.position.y = 48
-	_message_label.add_theme_font_size_override("font_size", 28)
-	_message_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_message_label.add_theme_constant_override("outline_size", 8)
-	layer.add_child(_message_label)
-
-	_hint_label = Label.new()
-	_hint_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
-	_hint_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	_hint_label.grow_horizontal = Control.GROW_DIRECTION_BOTH
-	_hint_label.grow_vertical = Control.GROW_DIRECTION_BEGIN
-	_hint_label.position.y -= 16
-	_hint_label.add_theme_font_size_override("font_size", 18)
-	_hint_label.add_theme_color_override("font_outline_color", Color.BLACK)
-	_hint_label.add_theme_constant_override("outline_size", 6)
-	_hint_label.text = _level.get("hint", "")
-	layer.add_child(_hint_label)
-
-func _refresh_hud() -> void:
-	var par := int(_level.get("par", 0))
-	var push_text := "推動 %d 次（目標 %d 次）" % [push_count, par] if par > 0 else "推動 %d 次" % push_count
-	var status := "寶石 %d / %d　%s　R 重新開始" % [gems_collected, gems_total, push_text]
-	if _level.is_empty():
-		_status_label.text = status
-		_message_label.text = "全部寶石收集完成！共推動 %d 次" % push_count if is_cleared else ""
-		return
-	_status_label.text = "第 %d / %d 關　%s\n%s%s" % [level_index + 1, LevelData.LEVELS.size(), _level.get("name", ""), status, _parts_text()]
-	if not is_cleared:
-		_message_label.text = "寶石收齊了，把礦車送到終點" if not goals.is_empty() and gems_total > 0 and gems_collected >= gems_total else ""
-	elif is_last_level():
-		_message_label.text = "過關！推動 %d 次　%s" % [push_count, _stars_text(stars)]
-	else:
-		_message_label.text = "過關！推動 %d 次　%s\n按 Enter 到下一關" % [push_count, _stars_text(stars)]
-
-## HUD 的零件那兩行：各種零件剩幾塊（【】是目前選的）與操作說明。這一關沒有零件時是空字串
-func _parts_text() -> String:
-	if rail_builder == null:
-		return ""
-	var items: Array[String] = []
-	for kind: String in rail_builder.KIND_ORDER:
-		if rail_builder.inventory[kind] + rail_builder.placed_count(kind) == 0:
-			continue
-		var text := "%s ×%d" % [rail_builder.KIND_NAMES[kind], rail_builder.inventory[kind]]
-		items.append("【%s】" % text if kind == rail_builder.selected_kind else text)
-	return "\n零件　%s\nZ 放置／拆除　X 旋轉　C 切換零件" % "　".join(items)
-
 ## 起點或終點的圖示：畫在鐵軌上面、礦車下面
 func _add_marker(atlas: Vector2i, world_pos: Vector2, marker_name: String, caption: String, cart_id: int, two_carts: bool) -> void:
 	var source := floor_layer.tile_set.get_source(0) as TileSetAtlasSource
@@ -460,54 +440,9 @@ func _add_marker(atlas: Vector2i, world_pos: Vector2, marker_name: String, capti
 	label.position = world_pos + Vector2(-cell_px.x / 2.0, -cell_px.y / 2.0 - 12.0)
 	add_child(label)
 
-## 蓋住整個畫面的說明畫面（標題、全破）。回傳放文字的容器
-func _show_overlay(title: String, body: String, footer: String) -> void:
-	if _overlay != null:
-		_overlay.queue_free()
-	_overlay = CanvasLayer.new()
-	_overlay.name = "Overlay"
-	_overlay.layer = 10
-	add_child(_overlay)
-	var dim := ColorRect.new()
-	dim.color = Color(0.05, 0.03, 0.06, 0.82)
-	dim.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	_overlay.add_child(dim)
-	var box := VBoxContainer.new()
-	box.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	box.alignment = BoxContainer.ALIGNMENT_CENTER
-	box.add_theme_constant_override("separation", 28)
-	_overlay.add_child(box)
-	for entry in [[title, 64, Color("ffd166")], [body, 22, Color.WHITE], [footer, 26, Color("9df29d")]]:
-		var label := Label.new()
-		label.text = entry[0]
-		label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		label.add_theme_font_size_override("font_size", entry[1])
-		label.add_theme_color_override("font_color", entry[2])
-		label.add_theme_color_override("font_outline_color", Color.BLACK)
-		label.add_theme_constant_override("outline_size", 8)
-		box.add_child(label)
+func _on_switch_pressed(on: bool, at: Vector2) -> void:
+	fx.switch_pressed(at, on)
 
-func _set_player_active(active: bool) -> void:
-	var player := get_tree().get_first_node_in_group("player")
-	if player != null:
-		player.set_physics_process(active)
-
-func _show_title() -> void:
-	_set_player_active(false)
-	_show_overlay(GAME_TITLE,
-		"鋪好鐵軌，把礦車推出去，收集全部寶石並送到終點\n\n方向鍵　移動　　　空白鍵　推礦車\nZ　放置／拆除鐵軌　　X　旋轉　　C　切換零件\nR　重來這一關",
-		"按 Enter 開始")
-
-func _close_title() -> void:
-	title_seen = true
-	_set_player_active(true)
-	if _overlay != null:
-		_overlay.queue_free()
-		_overlay = null
-
-func _show_ending() -> void:
-	if not is_cleared:
-		return
-	_show_overlay("全部過關！",
-		"總共推動 %d 次\n星星 %d / %d" % [total_pushes(), total_stars(), LevelData.LEVELS.size() * 3],
-		"按 Enter 從第一關再玩一次")
+func _show_clear_card() -> void:
+	if is_cleared and ui != null and not ui.is_menu_open():
+		ui.show_clear()

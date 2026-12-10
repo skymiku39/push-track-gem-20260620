@@ -6,6 +6,8 @@ extends Node2D
 ## 由 level.gd 在關卡有零件時建立，並呼叫 setup()。
 
 signal changed
+## 放下或拆掉零件時發出，畫面特效用
+signal piece_changed(world_pos: Vector2, placed: bool)
 
 const LevelData := preload("res://Assets/Script/levels.gd")
 
@@ -140,6 +142,7 @@ func place_selected(cell: Vector2i) -> bool:
 	placed[cell] = selected_kind
 	inventory[selected_kind] -= 1
 	_after_change()
+	piece_changed.emit(_cell_to_world(cell), true)
 	return true
 
 func remove(cell: Vector2i) -> bool:
@@ -149,6 +152,7 @@ func remove(cell: Vector2i) -> bool:
 	placed.erase(cell)
 	rail_layer.erase_cell(cell)
 	_after_change()
+	piece_changed.emit(_cell_to_world(cell), false)
 	return true
 
 func _after_change() -> void:

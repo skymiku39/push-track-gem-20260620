@@ -8,6 +8,9 @@ extends Node2D
 const PixelArt := preload("res://Assets/Script/pixel_art.gd")
 const MINECART_LAYER := 2
 
+## 被礦車壓到時發出，on 是壓完之後燈是不是綠的
+signal pressed(on: bool)
+
 ## 一格在畫面上的大小，由關卡在建立時設定
 var cell_size := Vector2(48, 48)
 ## 被壓過的次數是不是奇數，只影響燈的顏色
@@ -51,6 +54,7 @@ func _on_body_entered(body: Node) -> void:
 		return
 	is_pressed = not is_pressed
 	queue_redraw()
+	pressed.emit(is_pressed)
 	AudioManager.play_sfx("switch")
 	for gate in get_tree().get_nodes_in_group("gate"):
 		gate.toggle()
