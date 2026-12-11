@@ -508,10 +508,18 @@ func show_ending() -> void:
 	_menu_stack.clear()
 	var total := LevelData.LEVELS.size() * 3
 	var earned := 0
-	for index in Progress.best:
-		earned += int(Progress.best[index])
-	var detail := "這一輪總共推動 %d 次\n累計星星 %d / %d" % [level.total_pushes(), earned, total]
-	open_menu("ending", "全部過關！", stars_text(3), detail, [{"id": "main_menu", "text": "回主選單"}, {"id": "levels", "text": "選擇關卡"}], 1, "↑↓ 選擇　　Enter 確定")
+	var missing := 0
+	for index in LevelData.LEVELS.size():
+		var best := int(Progress.best.get(index, 0))
+		earned += best
+		if best < 3:
+			missing += 1
+	var detail := "這一輪總共推動 %d 次\n" % level.total_pushes()
+	if missing == 0:
+		detail += "每一關都拿到三顆星！"
+	else:
+		detail += "還有 %d 關沒拿到三顆星" % missing
+	open_menu("ending", "全部過關！", "★ %d / %d" % [earned, total], detail,[{"id": "main_menu", "text": "回主選單"}, {"id": "levels", "text": "選擇關卡"}], 1, "↑↓ 選擇　　Enter 確定")
 
 func _toggle_text(name: String, on: bool) -> String:
 	return "%s：%s" % [name, "開" if on else "關"]
