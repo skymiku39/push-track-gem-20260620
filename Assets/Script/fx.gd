@@ -95,6 +95,23 @@ func cart_impact(at: Vector2, direction: Vector2, reason: String, cells: int) ->
 			shake(2.5 * power, 0.12)
 			burst(at + Vector2(0, 14), Color("b8a79c"), 6, 70.0, 0.3, 4.0, -direction, 60.0, 120.0)
 
+## 鐵軌摩擦的火花：轉彎、煞車時從車輪往行進的反方向噴
+func rail_sparks(at: Vector2, direction: Vector2, strength := 1.0) -> void:
+	burst(at, Color("ffd166"), 3, 190.0 * strength, 0.22, 3.0, -direction, 35.0, 260.0)
+	burst(at, Color("ff9b54"), 2, 130.0 * strength, 0.3, 3.0, -direction, 50.0, 260.0)
+
+## 速度線：礦車後方一條沿著行進方向的細線，很快淡掉
+func speed_line(at: Vector2, direction: Vector2, length: float) -> void:
+	var line := Line2D.new()
+	line.width = 2.0
+	line.default_color = Color(1, 1, 1, 0.55)
+	var start := to_local(at)
+	line.points = PackedVector2Array([start, start - direction * length])
+	add_child(line)
+	var tween := line.create_tween()
+	tween.tween_property(line, "modulate:a", 0.0, 0.18).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
+	tween.tween_callback(line.queue_free)
+
 func rock_break(at: Vector2) -> void:
 	burst(at, Color("a9a3b8"), 18, 230.0, 0.6, 7.0)
 	burst(at, Color("56516a"), 12, 170.0, 0.5, 5.0)

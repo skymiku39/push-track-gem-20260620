@@ -95,10 +95,12 @@ func rotate_selected(step: int) -> void:
 	rotations[selected_kind] = posmod(rotations[selected_kind] + step, count)
 	changed.emit()
 
-## 玩家面對的那一格（圖層的格子座標）
+## 玩家面對的那一格（圖層的格子座標）：玩家面前伸手碰得到的那一點所在的格子
 func target_cell() -> Vector2i:
 	if player == null:
 		return Vector2i.ZERO
+	if player.has_method("reach_point"):
+		return _world_to_cell(player.reach_point())
 	var facing := Vector2.DOWN
 	if player.has_method("get_facing"):
 		facing = player.get_facing()
@@ -180,17 +182,15 @@ func _cell_to_world(cell: Vector2i) -> Vector2:
 	return rail_layer.to_global(rail_layer.map_to_local(cell))
 
 func _unhandled_input(event: InputEvent) -> void:
-	if not event is InputEventKey or not event.pressed or event.echo:
+	# 按鍵對應在 project.godot：rail_act（Z／手把 X）、rail_rotate（X／手把 Y）、rail_cycle（C／手把 B）
+	if event.is_action_pressed("rail_act"):
+		act()
+	elif event.is_action_pressed("rail_rotate"):
+		rotate_selected(1)
+	elif event.is_action_pressed("rail_cycle"):
+		cycle_kind()
+	else:
 		return
-	match (event as InputEventKey).physical_keycode:
-		KEY_Z:
-			act()
-		KEY_X:
-			rotate_selected(1)
-		KEY_C:
-			cycle_kind()
-		_:
-			return
 	get_viewport().set_input_as_handled()
 
 ## 目標格子的狀態：0 什麼都不能做、1 可以放、2 可以拆
