@@ -1,7 +1,8 @@
 extends CanvasLayer
 
 ## 遊戲介面：HUD、可開關的提示與操作說明、主選單、暫停選單、選關、過關與全破畫面。
-## 由 level.gd 建立並呼叫 setup()。所有的選單都只用鍵盤操作：方向鍵選、Enter／空白鍵確定、Esc 返回。
+## 由 level.gd 建立並呼叫 setup()。選單用鍵盤或手把操作：方向鍵（搖桿、十字鍵）選、Enter／空白鍵（A）確定、Esc（B）返回。
+## 畫面上的按鍵說明跟著最後用的裝置切換（using_pad）。
 ## 選單開著的時候遊戲會暫停，所以這個節點設成暫停時照常運作。
 ## 選了會影響關卡的項目時呼叫 level.ui_action(id)。
 
@@ -25,7 +26,22 @@ const C_SLOT := Color("3a3346")
 const C_SELECTED := Color("4b425c")
 const C_DISABLED := Color("6c6779")
 
+## 手把的按鍵名稱用 Xbox 的排列（依位置：A 在下、B 在右、X 在左、Y 在上）
+const PAD_HELP := [["左搖桿", "移動"], ["按住 A", "蓄力，蓄滿放開推"], ["提早放開", "取消蓄力"]]
+const PAD_HELP_PARTS := [["X", "放置／拆除鐵軌"], ["Y", "旋轉零件"], ["B", "切換零件"]]
+const PAD_HELP_SYSTEM := [["Back", "重來這一關"], ["LB", "說明 開／關"], ["Start", "選單"]]
+## 提示與選單文字裡的鍵盤按鍵 → 手把按鍵，依序取代（「按 X」要先換掉，才不會和「按 Z」換成的「按 X」混在一起）
+const PAD_WORDS := [["按住空白鍵", "按住 A"], ["空白鍵", "A"], ["按 X", "按 Y"], ["按 Z", "按 X"], ["按 C", "按 B"],
+	["按 R", "按 Back"], ["R 重來", "Back 重來"], ["Enter", "A"], ["Esc", "B"]]
+const MENU_ACTIONS: Array[String] = ["ui_up", "ui_down", "ui_left", "ui_right", "ui_accept", "ui_cancel", "pause_menu", "reset_level"]
+const GAME_ACTIONS: Array[String] = ["pause_menu", "reset_level", "toggle_help"]
+
 var level: Node
+## 最後一次輸入是不是來自手把。static：換關後保留
+static var using_pad := false
+## 搖桿的每個方向目前有沒有推到底，用來把搖桿當成「按一下」
+var _axis_held := {}
+var _menu_footer_text := ""
 
 ## 目前開著的選單："" 表示沒有，其他是 main、pause、levels、help、clear、ending
 var menu_id := ""
@@ -240,6 +256,8 @@ func _build_help_card() -> void:
 
 ## 操作說明的內容：[按鍵, 說明]。有零件的關卡才列出放置鐵軌的按鍵
 func help_entries(with_parts: bool) -> Array:
+	if using_pad:
+		return PAD_HELP + (PAD_HELP_PARTS if with_parts else []) + PAD_HELP_SYSTEM
 	var entries := [["方向鍵", "移動"], ["按住空白鍵", "蓄力，蓄滿放開推"], ["提早放開", "取消蓄力"]]
 	if with_parts:
 		entries.append_array([["Z", "放置／拆除鐵軌"], ["X", "旋轉零件"], ["C", "切換零件"]])
@@ -316,7 +334,9 @@ func refresh() -> void:
 	if builder != null:
 		_refresh_parts(builder)
 	var tip: String = data.get("hint", "")
-	_tip_label.text = tip
+	_tip_label.text = pad_text(tip)
+	_keys_label.text = "LB 說明　　Start 選單" if using_pad else "H 說明　　Esc 選單"
+	_menu_footer.text = pad_text(_menu_footer_text)
 	_tip.visible = Progress.help_on and tip != "" and not in_menu
 	_help_card.visible = Progress.help_on and not in_menu
 	_fill_help_rows(_help_rows, builder != null)
@@ -343,10 +363,19 @@ func _refresh_parts(builder: Node) -> void:
 		var keys := HBoxContainer.new()
 		keys.add_theme_constant_override("separation", 6)
 		keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-		for entry in [["Z", "放／拆"], ["X", "旋轉"], ["C", "切換"]]:
+		var part_keys := ["X", "Y", "B"] if using_pad else ["Z", "X", "C"]
+		for entry in [[part_keys[0], "放／拆"], [part_keys[1], "旋轉"], [part_keys[2], "切換"]]:
 			keys.add_child(_key_badge(entry[0]))
 			keys.add_child(_label(entry[1], 14, C_DIM))
 		_parts_row.add_child(keys)
+
+## 用手把時，把文字裡的鍵盤按鍵換成手把按鍵
+func pad_text(text: String) -> String:
+	if not using_pad:
+		return text
+	for pair in PAD_WORDS:
+		text = text.replace(pair[0], pair[1])
+	return text
 
 func toggle_help() -> void:
 	Progress.help_on = not Progress.help_on
@@ -369,7 +398,8 @@ func open_menu(id: String, title: String, accent: String, subtitle: String, item
 	_menu_accent.visible = accent != ""
 	_menu_subtitle.text = subtitle
 	_menu_subtitle.visible = subtitle != ""
-	_menu_footer.text = footer
+	_menu_footer_text = footer
+	_menu_footer.text = pad_text(footer)
 	for child in _menu_items.get_children():
 		_menu_items.remove_child(child)
 		child.queue_free()
@@ -599,44 +629,95 @@ func _back() -> void:
 
 # ---------- 輸入 ----------
 
+## 這個事件是不是「按下」某個動作。搖桿的事件只要有在動就會一直送，所以要自己記住上一次的狀態，
+## 從沒推到推過一半才算按一下。同一個事件要對每個動作都問一次，狀態才會更新（見 _pressed_action）
+func _just_pressed(event: InputEvent, action: String) -> bool:
+	if event is InputEventJoypadMotion:
+		if not event.is_action(action):
+			return false
+		var now := event.get_action_strength(action) >= 0.5
+		var before: bool = _axis_held.get(action, false)
+		_axis_held[action] = now
+		return now and not before
+	return event.is_action_pressed(action)
+
+## 事件按下了 actions 裡的哪一個動作，都不是就回傳空字串
+func _pressed_action(event: InputEvent, actions: Array[String]) -> String:
+	var found := ""
+	for action in actions:
+		if _just_pressed(event, action) and found == "":
+			found = action
+	return found
+
+## 記住最後用的是鍵盤還是手把，換了就更新畫面上的按鍵說明
+func _note_device(event: InputEvent) -> void:
+	var pad := using_pad
+	if event is InputEventKey:
+		pad = false
+	elif event is InputEventJoypadButton:
+		pad = true
+	elif event is InputEventJoypadMotion and absf(event.axis_value) >= 0.5:
+		pad = true
+	if pad != using_pad:
+		using_pad = pad
+		refresh()
+		if menu_id == "help":
+			# 操作說明的內容就是按鍵表，重開一次才會換
+			var stack := _menu_stack.duplicate()
+			show_help()
+			_menu_stack = stack
+
 func _input(event: InputEvent) -> void:
-	if level == null or not event is InputEventKey or not event.pressed or event.echo:
+	if level == null:
 		return
-	var key := event as InputEventKey
+	if event is InputEventKey:
+		if not event.pressed or event.echo:
+			return
+	elif not (event is InputEventJoypadButton or event is InputEventJoypadMotion):
+		return
+	_note_device(event)
 	# 換關會把這個節點移出場景樹，之後就拿不到 viewport，所以先拿好
 	var viewport := get_viewport()
 	if menu_id != "":
-		if event.is_action_pressed("ui_up") or event.is_action_pressed("ui_down") or event.is_action_pressed("ui_left") 				or event.is_action_pressed("ui_right") or event.is_action_pressed("ui_accept") or event.is_action_pressed("ui_cancel"):
-			viewport.set_input_as_handled()
-		if event.is_action_pressed("ui_up"):
-			_move_selection(-_columns)
-		elif event.is_action_pressed("ui_down"):
-			_move_selection(_columns)
-		elif event.is_action_pressed("ui_left"):
-			_move_selection(-1)
-		elif event.is_action_pressed("ui_right"):
-			_move_selection(1)
-		elif event.is_action_pressed("ui_accept"):
-			_activate()
-		elif event.is_action_pressed("ui_cancel"):
-			_back()
-		elif event.is_action_pressed("reset_level") and menu_id in ["clear", "pause"]:
-			viewport.set_input_as_handled()
-			close_menu()
-			level.ui_action("restart")
+		var menu_action := _pressed_action(event, MENU_ACTIONS)
+		if menu_action == "":
+			return
+		viewport.set_input_as_handled()
+		match menu_action:
+			"ui_up":
+				_move_selection(-_columns)
+			"ui_down":
+				_move_selection(_columns)
+			"ui_left":
+				_move_selection(-1)
+			"ui_right":
+				_move_selection(1)
+			"ui_accept":
+				_activate()
+			"ui_cancel", "pause_menu":
+				_back()
+			"reset_level":
+				if menu_id in ["clear", "pause"]:
+					close_menu()
+					level.ui_action("restart")
 		return
 
-	var is_ours := event.is_action_pressed("ui_cancel") or event.is_action_pressed("reset_level") 			or key.physical_keycode == KEY_H or key.keycode == KEY_PAGEDOWN or key.keycode == KEY_PAGEUP
-	if not is_ours:
+	var action := _pressed_action(event, GAME_ACTIONS)
+	var key := event as InputEventKey
+	if action == "" and key != null:
+		if key.keycode == KEY_PAGEDOWN:
+			action = "skip:1"
+		elif key.keycode == KEY_PAGEUP:
+			action = "skip:-1"
+	if action == "":
 		return
 	viewport.set_input_as_handled()
-	if event.is_action_pressed("ui_cancel"):
-		show_pause_menu()
-	elif event.is_action_pressed("reset_level"):
-		level.ui_action("restart")
-	elif key.physical_keycode == KEY_H:
-		toggle_help()
-	elif key.keycode == KEY_PAGEDOWN:
-		level.ui_action("skip:1")
-	elif key.keycode == KEY_PAGEUP:
-		level.ui_action("skip:-1")
+	match action:
+		"pause_menu":
+			show_pause_menu()
+		"reset_level":
+			level.ui_action("restart")
+		"toggle_help":
+			toggle_help()
+		_:
+			level.ui_action(action)

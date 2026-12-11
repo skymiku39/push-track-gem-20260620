@@ -129,6 +129,8 @@ func _ready() -> void:
 			cart.stopped.connect(_check_cleared)
 		if cart.has_signal("impact"):
 			cart.impact.connect(fx.cart_impact)
+		if cart.has_signal("trail"):
+			cart.trail.connect(_on_cart_trail)
 	_refresh_ui()
 	if use_level_data and not title_seen:
 		title_seen = true
@@ -371,10 +373,17 @@ func stars_for(pushes: int) -> int:
 
 func _on_cart_pushed(cart: Node2D) -> void:
 	fx.burst(cart.global_position + Vector2(0, 14), Color("d9c8b4"), 7, 110.0, 0.3, 4.0, Vector2.UP, 180.0, 160.0)
+	fx.shake(2.0, 0.1)
 	if is_cleared:
 		return
 	push_count += 1
 	_refresh_ui()
+
+func _on_cart_trail(kind: String, at: Vector2, direction: Vector2, amount: float) -> void:
+	if kind == "sparks":
+		fx.rail_sparks(at, direction, amount)
+	else:
+		fx.speed_line(at, direction, amount)
 
 ## 在地板外圍的每一格放一個看不見的方塊碰撞（第 1 層、walls 群組）
 func _build_floor_walls() -> void:

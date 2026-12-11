@@ -17,18 +17,18 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
 
 ## 結構
 
-- `Assets/Script/player.gd`：玩家狀態機（IDLE／MOVE／CHARGE／PUSH），以及尋找相鄰的礦車。按住空白鍵蓄滿、放開才推，沒蓄滿放開是取消；`require_charge` 關掉會變成按一下就推。
-- `Assets/Script/player_visual.gd`：玩家四向動畫，由 `player.gd` 驅動。
-- `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。成功推動時發出 `pushed` 訊號。`rails_only`（預設開啟）讓礦車只能沿著鐵軌的開口移動，關掉就是可以推離鐵軌的舊規則。滑行被 `breakable` 群組的東西擋下時，停下後呼叫它的 `ram_hit()`。停下時發出 `stopped` 訊號；`add_cargo()` 把收到的寶石裝進車斗：寶石用車斗開口做的遮罩裁切，前壁以下看不到，開口的形狀記在 `cargo_opening()`。圖案依所在格子的鐵軌切換：直線用橫向或直向、彎道用斜向，對照在 `sprite_region_for()`；碰撞形狀跟著換成從中心往兩個鐵軌開口伸出的長方形（彎道是 L 形）。
+- `Assets/Script/player.gd`：玩家狀態機（IDLE／MOVE／CHARGE／PUSH），以及尋找相鄰的礦車。按住空白鍵蓄滿、放開才推，沒蓄滿放開是取消；`require_charge` 關掉會變成按一下就推。真正推動礦車的時機是推的動畫播到撞擊畫格時（`_execute_push()` 由 `player_visual.gd` 回呼）。推礦車、放鐵軌的對象都是「面前那一點」（`reach_point()`）所在的格子。站著不動時輕點別的方向只會原地轉身（`TURN_TIME`）。繪製順序由 `_update_draw_order()` 決定：礦車在正下方時被礦車擋住，其他時候與推的時候畫在礦車上。
+- `Assets/Script/player_visual.gd`：玩家四向動畫，由 `player.gd` 驅動。走路與站立用 AnimationPlayer；蓄力的畫格跟著蓄力進度走（`set_charge_ratio()`），推的畫格與每一格的長度寫在 `PUSH_FRAMES` 與 `_push_frame_time()`（不等長，撞擊那一格會停一下）。
+- `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。成功推動時發出 `pushed` 訊號。`rails_only`（預設開啟）讓礦車只能沿著鐵軌的開口移動，關掉就是可以推離鐵軌的舊規則。滑行被 `breakable` 群組的東西擋下時，停下後呼叫它的 `ram_hit()`。滑行不是等速：路線由 `_build_path()` 換成直線加彎道的圓弧，`_advance()` 每個 frame 依 `_speed_limit()` 加減速（起步衝出、進彎減速、滑到盡頭自己煞停、撞到東西全速撞上再擠壓回彈），圖案依行進方向在八個方位間切換，途中用 `trail` 訊號發出火花與速度線。停下時發出 `stopped` 訊號；`add_cargo()` 把收到的寶石裝進車斗：寶石用車斗開口做的遮罩裁切，前壁以下看不到，開口的形狀記在 `cargo_opening()`。圖案依所在格子的鐵軌切換：直線用橫向或直向、彎道用斜向，對照在 `sprite_region_for()`；碰撞形狀跟著換成從中心往兩個鐵軌開口伸出的長方形（彎道是 L 形）。
 - `Assets/Script/level.gd`：掛在主場景根節點。開始時依 `levels.gd` 建立目前的關卡（地板、鐵軌、起點終點、礦車、寶石、石頭與零件，並把鏡頭與背景圖對準關卡中央；蓋掉場景裡畫的地圖、礦車與寶石；根節點的 `use_level_data` 關掉就用場景原本的內容），計算寶石與推動次數、寶石全部收集且每台礦車都停在自己的終點時過關並依推動次數給星數，介面交給 `game_ui.gd`、特效交給 `fx.gd`，`Enter` 進下一關、`R`（`reset_level`）重新開始，並在看得到的地板外圍產生看不見的牆（`FloorWalls`）。目前的關卡編號放在 static 變數 `level_index`，重新載入場景後仍保留。
-- `Assets/Script/game_ui.gd`：全部的介面，由 `level.gd` 建立。HUD、零件列、可用 H 開關的提示與操作說明、主選單、暫停選單、選關、過關與全破畫面。選單只用鍵盤操作，開著時會暫停場景樹（這個節點設成暫停時照常運作）。選了會換關的項目時呼叫 `level.ui_action(id)`。
+- `Assets/Script/game_ui.gd`：全部的介面，由 `level.gd` 建立。HUD、零件列、可用 H 開關的提示與操作說明、主選單、暫停選單、選關、過關與全破畫面。選單用鍵盤或手把操作，畫面上的按鍵說明跟著最後用的裝置切換（`using_pad`、`pad_text()`），開著時會暫停場景樹（這個節點設成暫停時照常運作）。選了會換關的項目時呼叫 `level.ui_action(id)`。
 - `Assets/Script/fx.gd`：畫面震動、粒子、頓格。礦車停下時的 `impact` 訊號、石頭、寶石、零件、開關、過關都會接到這裡。
 - `Assets/Script/debug_panel.gd`：工程用的除錯模式，由 `level.gd` 建立，網頁版也有。遊戲中按 `` ` ``（數字 1 左邊）或 F3 開關，用滑鼠操作：跳關、重來、立即過關（`level.debug_force_clear()`）、調整玩家速度／蓄滿秒數／是否需要蓄力／礦車每格秒數（`Minecart.gd` 的 static 變數 `push_duration`）、無限零件、顯示格子與碰撞範圍、解鎖全部關卡、全部三星、清除進度。參數和開關存在 static 變數，換關後保留但不寫進存檔；存檔相關的按鈕會寫進存檔。測試腳本送的滑鼠事件進不了 GUI，要測按鈕就直接觸發 `pressed`（或切換 `button_pressed`）。
 - `Assets/Script/fonts.gd`：介面字型（俐方體 11 號、Fusion Pixel、Noto Sans TC），選單可切換。換掉預設主題的字型，所以 Label 不要另外指定字型。網頁版沒有系統字型可以借，字型裡沒有的字會變成方框。
 - `Assets/Fonts/`：字型與授權，來源記在 `SOURCES.md`。Fusion Pixel 與 Noto 是子集：遊戲裡新增中文字後執行 `uv run tools/make_fonts.py` 重新產生，再匯入。
 - `Assets/Script/progress.gd`：進度與設定的存檔（各關最佳星數、解鎖進度、說明與震動的開關、字型），存在 `user://progress.cfg`。測試腳本一開始要呼叫 `reset_for_test("user://test_progress.cfg")`，才不會動到玩家的存檔。
 - `Assets/Script/levels.gd`：全部關卡的資料，每一關是地形與物件兩張文字地圖加上零件數量，符號說明在檔案開頭；鐵軌符號與圖集座標的對照（`RAIL_ATLAS`）也在這裡。新增或修改關卡後要確認解得開。
-- `Assets/Script/rail_builder.gd`：放置鐵軌。關卡有零件時由 `level.gd` 建立，處理 Z／X／C 的輸入、零件數量、預覽與已放零件的標記。目標格子是玩家面對的那一格（`target_cell()`），`act()` 等同按 Z。測試腳本也可以直接呼叫 `place(格子, 種類, 旋轉)`／`remove(格子)`，格子用圖層座標（`level.level_origin` 加上關卡座標）。
+- `Assets/Script/rail_builder.gd`：放置鐵軌。關卡有零件時由 `level.gd` 建立，處理 `rail_act`／`rail_rotate`／`rail_cycle`（Z／X／C）的輸入、零件數量、預覽與已放零件的標記。目標格子是玩家面對的那一格（`target_cell()`），`act()` 等同按 Z。測試腳本也可以直接呼叫 `place(格子, 種類, 旋轉)`／`remove(格子)`，格子用圖層座標（`level.level_origin` 加上關卡座標）。
 - `Assets/Script/gate.gd`、`Assets/Script/rail_switch.gd`：閘門與開關。閘門沒有碰撞形狀，只擋礦車（`Minecart.gd` 算路線時用格子判斷，並把途中壓到的開關算進去）。
 - `Assets/Script/pixel_art.gd`：用文字描述的像素圖，石頭、開關、閘門的圖案都靠它畫（素材圖集裡沒有這些圖）。
 - `Assets/Script/breakable_rock.gd`：擋路的石頭（`breakable` 與 `walls` 群組），被滑行中的礦車撞到就碎。圖案用程式畫。
@@ -47,6 +47,9 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
   - `upstream`：`ChENCHONG-YU/push-track-gem-20260620`（leo 原本的 repo）。
 
 ## 注意事項
+
+- 輸入一律用 `project.godot` 的動作，鍵盤與手把（Xbox 排列）各綁一個：`push_charge`（空白鍵／A）、`rail_act`（Z／X）、`rail_rotate`（X／Y）、`rail_cycle`（C／B）、`reset_level`（R／Back）、`toggle_help`（H／LB）、`pause_menu`（Esc／Start）。Godot 內建的 `ui_accept`、`ui_cancel` 預設沒有手把按鍵，所以在 `project.godot` 覆寫加上 A、B。新增操作時兩種裝置都要綁，並更新 `game_ui.gd` 的按鍵說明。
+- 視窗縮放用 `canvas_items`（不是 `viewport`）：介面文字依實際解析度繪製，高解析度螢幕才不會糊。
 
 - 三個 TileMapLayer（`floor`、`rail`、`rail_textrue`）都放在 `(813, 455)`，並放大 3 倍。TileSet 的格子是預設的 16 px，所以畫面上一格是 48 px。礦車由 `_cell_size()` 從 TileSet 算出格子大小，玩家的推動距離與判定範圍用礦車的 `get_cell_length()`；`player.gd` 的 `PUSH_GRID_SIZE` 只在礦車沒有提供格子大小時使用。
 - 地板的邊界由 `level.gd` 在執行時產生：`floor` 層裡完全透明的圖塊不算地板（目前 `(-6, 0)`、`(1, -3)` 是誤畫的透明格）。要讓某一格可以走，就在 `floor` 層畫上看得到的圖塊。

@@ -22,6 +22,23 @@ signal stopped
 ## 停下時發出，畫面特效用：位置、原本前進的方向、原因、這一趟走了幾格。
 ## 原因：rock 撞碎石頭、blocked 撞到東西、gate 被閘門擋住、misaligned 鐵軌開口沒對準、end 滑到盡頭、loop 繞完一圈
 signal impact(at: Vector2, direction: Vector2, reason: String, cells: int)
+## 滑行途中的畫面特效：kind 是 sparks（車輪摩擦鐵軌的火花）或 line（速度線），amount 是強度或長度
+signal trail(kind: String, at: Vector2, direction: Vector2, amount: float)
+
+## 滑行的速度不是等速，下面的速度都是「巡航速度」（一格 ÷ push_duration）的倍數：
+## 被推出去時有一個初速，在直線上繼續加速；進彎道前減速、出彎再加速；
+## 滑到鐵軌盡頭是自己慢下來停住，撞到東西則是全速撞上去再彈一下。
+const START_SPEED := 0.55
+const TOP_SPEED := 1.3
+const CURVE_SPEED := 0.7
+const END_SPEED := 0.3
+## 從初速加到最高速、從最高速煞到停下，各大約要幾格
+const ACCEL_CELLS := 1.6
+const BRAKE_CELLS := 1.0
+## 這些原因是撞上東西硬停下來，其他（end、loop）是自己滑到停
+const HARD_STOPS: Array[String] = ["rock", "blocked", "gate", "misaligned"]
+const SPARK_INTERVAL := 0.035
+const SPEED_LINE_INTERVAL := 0.04
 
 ## 車斗裡的寶石：只畫在車斗開口與開口上方，開口下緣以下被車斗前壁擋住，看起來是裝在裡面。
 ## 寶石在礦車圖案裡的縮放（礦車圖案本身放大 3 倍，所以畫面上是 1.5 倍）
@@ -51,7 +68,27 @@ const SPRITE_CURVE_LEFT_UP := Rect2(207, 111, 16, 16) # 右下角
 const COLLISION_WIDTH := 19.0
 const COLLISION_REACH := 17.5
 
+## 轉彎時走圓弧，半徑佔一格的比例。鐵軌圖案的彎道很貼近格子中心，半徑太大會切到內側的鐵軌外面
+const TURN_RADIUS_RATIO := 0.3
+## 斜向的圖案從圓弧前後各多顯示這麼長（佔一格的比例），圓弧本身太短，只在弧上顯示會一閃而過
+const DIAGONAL_LEAD_RATIO := 0.12
+
 var is_moving := false
+## 這一趟滑行的路線：直線與圓弧依序排列，見 _build_path()
+var _path: Array[Dictionary] = []
+var _path_length := 0.0
+var _path_index := 0
+## 起點、終點在彎道上時，靠近那一格中心的這段距離內用彎道的斜向圖案（停在彎道上本來就是斜的）
+var _start_region := Rect2()
+var _end_region := Rect2()
+var _route: Array[Vector2] = []
+var _distance := 0.0
+var _speed := 0.0
+var _heading := Vector2.RIGHT
+var _spark_cooldown := 0.0
+var _line_cooldown := 0.0
+var _sprite_scale := Vector2.ONE
+var _squash_tween: Tween
 var _collision_shapes: Array[CollisionShape2D] = []
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
 ## 這次滑行最後撞上的可破壞障礙物（breakable 群組），停下時把它撞碎
@@ -77,12 +114,17 @@ func _ready() -> void:
 	if snap_to_cell_on_ready:
 		global_position = _cell_to_world(_world_to_cell(global_position))
 	if _sprite != null:
+		_sprite_scale = _sprite.scale
 		_sprite.region_rect = SPRITE_HORIZONTAL
 		_update_collision(SPRITE_HORIZONTAL)
 	_update_sprite()
 
-func _process(_delta: float) -> void:
-	_update_sprite()
+func _process(delta: float) -> void:
+	# 滑行中的位置與圖案由 _advance() 決定
+	if is_moving:
+		_advance(delta)
+	else:
+		_update_sprite()
 
 ## 依礦車所在格子的鐵軌換圖：直線用橫向或直向，彎道用斜向。
 ## 滑行時越過格子的一半就換成下一格的圖。不在鐵軌上時保留原本的圖。
@@ -95,8 +137,10 @@ func _update_sprite() -> void:
 	var connections = tile_data.get_custom_data(RAIL_DIRECTION_LAYER)
 	if connections is not Array:
 		return
-	var region := sprite_region_for(connections)
-	if region.has_area() and _sprite.region_rect != region:
+	_set_region(sprite_region_for(connections))
+
+func _set_region(region: Rect2) -> void:
+	if _sprite != null and region.has_area() and _sprite.region_rect != region:
 		_sprite.region_rect = region
 		_layout_cargo()
 		_update_collision(region)
@@ -368,37 +412,196 @@ func _is_cell_occupied_by_other_cart(world_pos: Vector2) -> bool:
 			return true
 	return false
 
-## 利用 Tween 把所有預算好的路徑點串聯起來，做出不間斷的連續滑行與轉彎
+## 開始沿著預算好的路線滑行，之後每個 frame 由 _advance() 推進
 func _start_route_tween(route: Array[Vector2]) -> void:
 	is_moving = true
 	AudioManager.start_held("cart_roll")
-	var tween := create_tween()
+	_route = route
+	_build_path(route)
+	_distance = 0.0
+	_speed = _cruise_speed() * START_SPEED
+	_spark_cooldown = 0.0
+	_line_cooldown = 0.0
+	_heading = (route[1] - route[0]).normalized()
+	# 被推出去的瞬間沿著前進方向拉長，再彈回原本的比例
+	_squash(1.16, 0.18, Tween.TRANS_CUBIC)
 
-	# 從第二個點（第一個移動目標）開始依序滑行
-	for i in range(1, route.size()):
-		var target_pos := route[i]
-		# 每滑行一格消耗固定的 push_duration 時間，直線多格時會形成流暢的連續移動
-		# 用 tween_method 移動，才能在同一個 frame 換圖（Tween 在 _process 之後才更新位置）
-		tween.tween_method(_slide_to, route[i - 1], target_pos, push_duration)
-		# 到達這一格後下一段換了方向，就是轉彎
-		if i + 1 < route.size() and not (route[i + 1] - target_pos).normalized().is_equal_approx((target_pos - route[i - 1]).normalized()):
-			tween.tween_callback(AudioManager.play_sfx.bind("cart_turn"))
+func _cruise_speed() -> float:
+	return get_cell_length(Vector2.RIGHT) / maxf(push_duration, 0.01)
 
-	tween.finished.connect(func() -> void:
-		is_moving = false
-		AudioManager.stop_held("cart_roll")
-		AudioManager.play_sfx("cart_stop")
-		if is_instance_valid(_ram_target) and _ram_target.has_method("ram_hit"):
-			_ram_target.ram_hit()
-		_ram_target = null
-		var last_direction := (route[route.size() - 1] - route[route.size() - 2]).normalized()
-		impact.emit(global_position, last_direction, _stop_reason, route.size() - 1)
-		stopped.emit()
-	)
+## 這個位置最快可以多快：前面有彎道或要自己停下來時，提早把速度降下來
+func _speed_limit(distance: float) -> float:
+	var cruise := _cruise_speed()
+	var cell := get_cell_length(Vector2.RIGHT)
+	var brake := cruise * cruise * (TOP_SPEED * TOP_SPEED - END_SPEED * END_SPEED) / (2.0 * BRAKE_CELLS * cell)
+	var limit := cruise * TOP_SPEED
+	for i in range(_path_index, _path.size()):
+		var segment: Dictionary = _path[i]
+		if not segment["arc"]:
+			continue
+		var gap := maxf(float(segment["start"]) - distance, 0.0)
+		limit = minf(limit, sqrt(pow(cruise * CURVE_SPEED, 2.0) + 2.0 * brake * gap))
+		break
+	if not _stop_reason in HARD_STOPS:
+		var remaining := maxf(_path_length - distance, 0.0)
+		limit = minf(limit, sqrt(pow(cruise * END_SPEED, 2.0) + 2.0 * brake * remaining))
+	return limit
 
-func _slide_to(pos: Vector2) -> void:
-	global_position = pos
+func _advance(delta: float) -> void:
+	var cruise := _cruise_speed()
+	var cell := get_cell_length(Vector2.RIGHT)
+	var accel := cruise * cruise * (TOP_SPEED * TOP_SPEED - START_SPEED * START_SPEED) / (2.0 * ACCEL_CELLS * cell)
+	var limit := _speed_limit(_distance)
+	var braking := limit < _speed
+	_speed = limit if braking else minf(_speed + accel * delta, limit)
+	_distance += _speed * delta
+	if _distance >= _path_length:
+		_finish_slide()
+		return
+	_slide_along(_distance)
+	# 壓過枕木的顛簸：每四分之一格上下跳一個像素
+	_sprite.position = Vector2(0, -1.0 if int(_distance / (cell * 0.25)) % 2 == 0 else 0.0)
+
+	var on_arc: bool = _path[_path_index]["arc"]
+	_spark_cooldown -= delta
+	_line_cooldown -= delta
+	if (on_arc or braking) and _spark_cooldown <= 0.0:
+		_spark_cooldown = SPARK_INTERVAL if on_arc else SPARK_INTERVAL * 1.6
+		var wheel := global_position + Vector2(0, cell * 0.22)
+		if on_arc:
+			# 過彎時火花從外側的車輪噴出來
+			var outward: Vector2 = (global_position - _path[_path_index]["center"]).normalized()
+			wheel += outward * cell * 0.15
+		trail.emit("sparks", wheel, _heading, 1.0 if on_arc else 0.6)
+	if not on_arc and _speed >= cruise and _line_cooldown <= 0.0:
+		_line_cooldown = SPEED_LINE_INTERVAL
+		var side := _heading.orthogonal() * randf_range(-0.3, 0.3) * cell
+		var length := cell * (0.3 + 0.6 * (_speed / cruise - 1.0) / (TOP_SPEED - 1.0))
+		trail.emit("line", global_position - _heading * cell * 0.45 + side, _heading, length)
+
+func _finish_slide() -> void:
+	var route := _route
+	is_moving = false
+	global_position = route[route.size() - 1]
 	_update_sprite()
+	AudioManager.stop_held("cart_roll")
+	AudioManager.play_sfx("cart_stop")
+	if is_instance_valid(_ram_target) and _ram_target.has_method("ram_hit"):
+		_ram_target.ram_hit()
+	_ram_target = null
+	var last_direction := (route[route.size() - 1] - route[route.size() - 2]).normalized()
+	_heading = last_direction
+	if _stop_reason in HARD_STOPS:
+		# 撞上去：往前擠扁、車身衝過頭一點，再彈回來
+		_squash(0.74, 0.4, Tween.TRANS_ELASTIC, last_direction * 5.0)
+	else:
+		_squash(0.93, 0.22, Tween.TRANS_BACK, last_direction * 2.0)
+	impact.emit(global_position, last_direction, _stop_reason, route.size() - 1)
+	stopped.emit()
+
+## 沿著行進方向把圖案拉長（along > 1）或壓扁（along < 1），垂直方向反過來補，再用 trans 彈回原本的比例。
+## nudge 是圖案一開始偏離的位置（畫面像素），一起彈回原位
+func _squash(along: float, duration: float, trans: Tween.TransitionType, nudge := Vector2.ZERO) -> void:
+	if _sprite == null:
+		return
+	if _squash_tween != null:
+		_squash_tween.kill()
+	var across := 1.0 / sqrt(along)
+	var horizontal := absf(_heading.x) >= absf(_heading.y)
+	_sprite.scale = _sprite_scale * (Vector2(along, across) if horizontal else Vector2(across, along))
+	_sprite.position = nudge
+	_squash_tween = create_tween().set_parallel(true)
+	_squash_tween.tween_property(_sprite, "scale", _sprite_scale, duration).set_trans(trans).set_ease(Tween.EASE_OUT)
+	_squash_tween.tween_property(_sprite, "position", Vector2.ZERO, duration).set_trans(trans).set_ease(Tween.EASE_OUT)
+
+## 把格子中心連成的路線換成直線與圓弧。
+## 原本是直直開到彎道中心再原地轉 90 度，而且一進彎道那一格就換成斜向的圖，看起來像橫著滑一段再瞬間轉向。
+## 現在在彎道中心前後各 TURN_RADIUS_RATIO 格的地方改走四分之一圓，圖案依行進方向切換：
+## 進彎前是原本方向的圖，弧上（前後各多一點）是斜向，出彎後是新方向的圖，一樣只用八個方位的圖
+func _build_path(route: Array[Vector2]) -> void:
+	_path.clear()
+	_path_length = 0.0
+	_path_index = 0
+	var radius := get_cell_length(Vector2.RIGHT) * TURN_RADIUS_RATIO
+	var from := route[0]
+	for i in range(1, route.size()):
+		var d_in := (route[i] - route[i - 1]).normalized()
+		var d_out := d_in
+		if i + 1 < route.size():
+			d_out = (route[i + 1] - route[i]).normalized()
+		if absf(d_in.dot(d_out)) > 0.5:
+			_add_line(from, route[i])
+			from = route[i]
+			continue
+		_add_line(from, route[i] - d_in * radius)
+		_path.append({
+			"arc": true, "start": _path_length, "length": radius * PI / 2.0,
+			"center": route[i] - d_in * radius + d_out * radius,
+			"from_arm": -d_out * radius, "to_arm": d_in * radius,
+			"d_in": d_in, "d_out": d_out,
+			# 彎道的兩個開口是進來的那一側和出去的那一側
+			"region": sprite_region_for([-d_in, d_out]),
+		})
+		_path_length += radius * PI / 2.0
+		from = route[i] + d_out * radius
+	_start_region = _curve_region_at(route[0])
+	_end_region = _curve_region_at(route[route.size() - 1])
+
+func _add_line(from: Vector2, to: Vector2) -> void:
+	var length := from.distance_to(to)
+	if length <= 0.0:
+		return
+	_path.append({"arc": false, "start": _path_length, "length": length, "from": from, "to": to,
+		"direction": (to - from).normalized()})
+	_path_length += length
+
+## 這個位置的鐵軌是彎道就回傳對應的斜向圖案，否則回傳空的 Rect2
+func _curve_region_at(world_pos: Vector2) -> Rect2:
+	var tile_data := tile_map.get_cell_tile_data(_world_to_cell(world_pos))
+	if tile_data == null:
+		return Rect2()
+	var connections = tile_data.get_custom_data(RAIL_DIRECTION_LAYER)
+	if connections is not Array:
+		return Rect2()
+	var region := sprite_region_for(connections)
+	return Rect2() if region in [SPRITE_HORIZONTAL, SPRITE_VERTICAL] else region
+
+static func _straight_region(direction: Vector2) -> Rect2:
+	return SPRITE_HORIZONTAL if absf(direction.x) >= absf(direction.y) else SPRITE_VERTICAL
+
+## 把礦車放到路線上走了 distance 的位置，並換成那裡該用的圖案
+func _slide_along(distance: float) -> void:
+	if _path.is_empty():
+		return
+	while _path_index + 1 < _path.size() and distance >= _path[_path_index]["start"] + _path[_path_index]["length"]:
+		_path_index += 1
+		if _path[_path_index]["arc"]:
+			AudioManager.play_sfx("cart_turn")
+	var segment: Dictionary = _path[_path_index]
+	var t := clampf((distance - segment["start"]) / segment["length"], 0.0, 1.0)
+	var region: Rect2
+	if segment["arc"]:
+		var angle := t * PI / 2.0
+		_heading = (segment["d_in"] as Vector2) * cos(angle) + (segment["d_out"] as Vector2) * sin(angle)
+		global_position = segment["center"] + segment["from_arm"] * cos(angle) + segment["to_arm"] * sin(angle)
+		region = segment["region"]
+	else:
+		global_position = (segment["from"] as Vector2).lerp(segment["to"], t)
+		_heading = segment["direction"]
+		region = _straight_region(segment["direction"])
+		# 靠近前後的圓弧，或靠近起點、終點的彎道時，提早（晚一點）用斜向的圖
+		var cell := get_cell_length(Vector2.RIGHT)
+		var lead := cell * DIAGONAL_LEAD_RATIO
+		var end := float(segment["start"]) + float(segment["length"])
+		if _path_index + 1 < _path.size() and _path[_path_index + 1]["arc"] and end - distance <= lead:
+			region = _path[_path_index + 1]["region"]
+		elif _path_index > 0 and _path[_path_index - 1]["arc"] and distance - float(segment["start"]) <= lead:
+			region = _path[_path_index - 1]["region"]
+		elif _end_region.has_area() and _path_length - distance <= cell * TURN_RADIUS_RATIO + lead:
+			region = _end_region
+		elif _start_region.has_area() and distance <= cell * TURN_RADIUS_RATIO + lead:
+			region = _start_region
+	_set_region(region)
 
 ## 把收到的寶石放進車斗，讓礦車看起來有載東西
 func add_cargo(texture: Texture2D, region: Rect2) -> void:
