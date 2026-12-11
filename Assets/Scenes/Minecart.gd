@@ -3,7 +3,8 @@ extends CharacterBody2D
 # --- 常數與屬性設定 ---
 const FALLBACK_CELL_SIZE := 48.0 # 找不到鐵軌圖層時使用；實際格子大小由 TileSet 與圖層縮放算出
 const RAIL_DIRECTION_LAYER := "軌道方向" # TileSet 自訂資料層名稱，內容是兩個開口方向 Array[Vector2]
-const PUSH_DURATION := 0.15 # 一溜到底時，每一格的滑行時間（調快一點比較流暢）
+## 一溜到底時，每一格的滑行時間（調快一點比較流暢）。除錯面板可以調整
+static var push_duration := 0.15
 const BLOCKING_COLLISION_MASK := 0b11 # 第 1 層（玩家、牆）＋第 2 層（礦車）
 
 ## 請在屬性面板中，指派你的鐵軌 TileMapLayer 節點（例如 rail_textrue）
@@ -310,9 +311,9 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 	# 從第二個點（第一個移動目標）開始依序滑行
 	for i in range(1, route.size()):
 		var target_pos := route[i]
-		# 每滑行一格消耗固定的 PUSH_DURATION 時間，直線多格時會形成流暢的連續移動
+		# 每滑行一格消耗固定的 push_duration 時間，直線多格時會形成流暢的連續移動
 		# 用 tween_method 移動，才能在同一個 frame 換圖（Tween 在 _process 之後才更新位置）
-		tween.tween_method(_slide_to, route[i - 1], target_pos, PUSH_DURATION)
+		tween.tween_method(_slide_to, route[i - 1], target_pos, push_duration)
 		# 到達這一格後下一段換了方向，就是轉彎
 		if i + 1 < route.size() and not (route[i + 1] - target_pos).normalized().is_equal_approx((target_pos - route[i - 1]).normalized()):
 			tween.tween_callback(AudioManager.play_sfx.bind("cart_turn"))

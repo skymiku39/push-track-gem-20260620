@@ -23,6 +23,7 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
 - `Assets/Script/level.gd`：掛在主場景根節點。開始時依 `levels.gd` 建立目前的關卡（地板、鐵軌、起點終點、礦車、寶石、石頭與零件，並把鏡頭與背景圖對準關卡中央；蓋掉場景裡畫的地圖、礦車與寶石；根節點的 `use_level_data` 關掉就用場景原本的內容），計算寶石與推動次數、寶石全部收集且每台礦車都停在自己的終點時過關並依推動次數給星數，介面交給 `game_ui.gd`、特效交給 `fx.gd`，`Enter` 進下一關、`R`（`reset_level`）重新開始，並在看得到的地板外圍產生看不見的牆（`FloorWalls`）。目前的關卡編號放在 static 變數 `level_index`，重新載入場景後仍保留。
 - `Assets/Script/game_ui.gd`：全部的介面，由 `level.gd` 建立。HUD、零件列、可用 H 開關的提示與操作說明、主選單、暫停選單、選關、過關與全破畫面。選單只用鍵盤操作，開著時會暫停場景樹（這個節點設成暫停時照常運作）。選了會換關的項目時呼叫 `level.ui_action(id)`。
 - `Assets/Script/fx.gd`：畫面震動、粒子、頓格。礦車停下時的 `impact` 訊號、石頭、寶石、零件、開關、過關都會接到這裡。
+- `Assets/Script/debug_panel.gd`：工程用的除錯模式，由 `level.gd` 建立，網頁版也有。遊戲中按 `` ` ``（數字 1 左邊）或 F3 開關，用滑鼠操作：跳關、重來、立即過關（`level.debug_force_clear()`）、調整玩家速度／蓄滿秒數／是否需要蓄力／礦車每格秒數（`Minecart.gd` 的 static 變數 `push_duration`）、無限零件、顯示格子與碰撞範圍、解鎖全部關卡、全部三星、清除進度。參數和開關存在 static 變數，換關後保留但不寫進存檔；存檔相關的按鈕會寫進存檔。測試腳本送的滑鼠事件進不了 GUI，要測按鈕就直接觸發 `pressed`（或切換 `button_pressed`）。
 - `Assets/Script/fonts.gd`：介面字型（俐方體 11 號、Fusion Pixel、Noto Sans TC），選單可切換。換掉預設主題的字型，所以 Label 不要另外指定字型。網頁版沒有系統字型可以借，字型裡沒有的字會變成方框。
 - `Assets/Fonts/`：字型與授權，來源記在 `SOURCES.md`。Fusion Pixel 與 Noto 是子集：遊戲裡新增中文字後執行 `uv run tools/make_fonts.py` 重新產生，再匯入。
 - `Assets/Script/progress.gd`：進度與設定的存檔（各關最佳星數、解鎖進度、說明與震動的開關、字型），存在 `user://progress.cfg`。測試腳本一開始要呼叫 `reset_for_test("user://test_progress.cfg")`，才不會動到玩家的存檔。
