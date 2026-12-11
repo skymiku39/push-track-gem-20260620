@@ -12,6 +12,8 @@ static var unlocked := 1
 static var help_on := true
 ## 是否開啟畫面震動
 static var shake_on := true
+## 介面字型（fonts.gd 的 CHOICES 裡的 id）
+static var font_id := "cubic"
 static var _loaded := false
 
 static func load_once() -> void:
@@ -24,6 +26,7 @@ static func load_once() -> void:
 	unlocked = maxi(1, int(config.get_value("progress", "unlocked", 1)))
 	help_on = bool(config.get_value("settings", "help_on", true))
 	shake_on = bool(config.get_value("settings", "shake_on", true))
+	font_id = str(config.get_value("settings", "font", "cubic"))
 	best.clear()
 	var saved: Dictionary = config.get_value("progress", "best", {})
 	for key in saved:
@@ -35,6 +38,7 @@ static func save() -> void:
 	config.set_value("progress", "best", best)
 	config.set_value("settings", "help_on", help_on)
 	config.set_value("settings", "shake_on", shake_on)
+	config.set_value("settings", "font", font_id)
 	config.save(save_path)
 
 ## 記錄某一關過關的星數，並解鎖下一關
@@ -59,4 +63,5 @@ static func reset_for_test(path: String) -> void:
 	unlocked = 1
 	help_on = true
 	shake_on = true
+	font_id = "cubic"
 	_loaded = true
