@@ -13,6 +13,7 @@ const GATE_SCRIPT := preload("res://Assets/Script/gate.gd")
 const SWITCH_SCRIPT := preload("res://Assets/Script/rail_switch.gd")
 const UI_SCRIPT := preload("res://Assets/Script/game_ui.gd")
 const FX_SCRIPT := preload("res://Assets/Script/fx.gd")
+const DEBUG_SCRIPT := preload("res://Assets/Script/debug_panel.gd")
 const Progress := preload("res://Assets/Script/progress.gd")
 ## 三種寶石的代表色，收集時的粒子用
 const GEM_COLORS: Array[Color] = [Color("5fd3f3"), Color("e86cf0"), Color("e5486f")]
@@ -114,6 +115,10 @@ func _ready() -> void:
 	ui.name = "GameUI"
 	add_child(ui)
 	ui.setup(self)
+	var debug_panel := DEBUG_SCRIPT.new()
+	debug_panel.name = "DebugPanel"
+	add_child(debug_panel)
+	debug_panel.setup(self)
 	for gem in get_tree().get_nodes_in_group("gems"):
 		gems_total += 1
 		gem.collected.connect(_on_gem_collected)
@@ -294,6 +299,8 @@ func _build_level(data: Dictionary) -> void:
 						player.global_position = world_pos
 
 	var parts: Dictionary = data.get("parts", {})
+	if DEBUG_SCRIPT.infinite_parts:
+		parts = {"straight": 99, "curve": 99}
 	if not parts.is_empty():
 		rail_builder = RAIL_BUILDER_SCRIPT.new()
 		rail_builder.name = "RailBuilder"
@@ -321,6 +328,16 @@ func _check_cleared() -> void:
 	if not _all_goals_reached():
 		_refresh_ui()
 		return
+	_complete_level()
+
+## 除錯用：不管寶石和終點，直接以目前的推動次數過關（會照常記錄星數、解鎖下一關）
+func debug_force_clear() -> void:
+	if is_cleared:
+		return
+	gems_collected = gems_total
+	_complete_level()
+
+func _complete_level() -> void:
 	is_cleared = true
 	stars = stars_for(push_count)
 	results[level_index] = {"pushes": push_count, "stars": stars}
