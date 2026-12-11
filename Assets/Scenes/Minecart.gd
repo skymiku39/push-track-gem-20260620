@@ -22,9 +22,19 @@ signal stopped
 ## 原因：rock 撞碎石頭、blocked 撞到東西、gate 被閘門擋住、misaligned 鐵軌開口沒對準、end 滑到盡頭、loop 繞完一圈
 signal impact(at: Vector2, direction: Vector2, reason: String, cells: int)
 
-## 收到的寶石疊在車斗裡的位置（相對礦車中心，畫面上的像素），超過就從頭疊
-const CARGO_OFFSETS: Array[Vector2] = [Vector2(0, -15), Vector2(-9, -13), Vector2(9, -13), Vector2(-4, -20), Vector2(5, -20)]
-const CARGO_SCALE := 2.0
+## 車斗裡的寶石：只畫在車斗開口與開口上方，開口下緣以下被車斗前壁擋住，看起來是裝在裡面。
+## 寶石在礦車圖案裡的縮放（礦車圖案本身放大 3 倍，所以畫面上是 1.5 倍）
+const CARGO_SCALE := 0.5
+## 寶石可以從開口往上露出的高度（礦車圖案的像素）
+const CARGO_OVERFLOW := 8
+## 寶石沿開口左右排的位置（0 是開口最左、1 是最右）；前三個是前排，後兩個在後排、高一點。超過就從頭疊
+const CARGO_SPOTS: Array[float] = [0.5, 0.18, 0.82, 0.34, 0.66]
+const CARGO_BACK_ROW_FROM := 3
+const CARGO_BACK_ROW_RISE := 1.5
+## 斜向礦車的車斗開口，每一欄是 Vector3i(欄, 開口最上一列, 開口最下一列)，由 MineCar.png 量出來。
+## 「/」是右下、左上彎道那兩張，「\」是左下、右上彎道那兩張
+const OPENING_SLASH: Array[Vector3i] = [Vector3i(2, 7, 10), Vector3i(3, 6, 12), Vector3i(4, 5, 12), Vector3i(5, 4, 11), Vector3i(6, 3, 10), Vector3i(7, 2, 9), Vector3i(8, 2, 8), Vector3i(9, 2, 7), Vector3i(10, 2, 6), Vector3i(11, 3, 5), Vector3i(12, 3, 4)]
+const OPENING_BACKSLASH: Array[Vector3i] = [Vector3i(3, 3, 4), Vector3i(4, 3, 5), Vector3i(5, 2, 6), Vector3i(6, 2, 7), Vector3i(7, 2, 8), Vector3i(8, 2, 9), Vector3i(9, 3, 10), Vector3i(10, 4, 11), Vector3i(11, 5, 12), Vector3i(12, 6, 12), Vector3i(13, 7, 10)]
 
 ## 礦車在 MineCar.png 裡的圖案。素材把礦車畫成繞一圈環狀鐵軌：上下兩張是橫向、左右兩張是直向，
 ## 四個角是轉彎中的斜向，各自對應那個角的彎道（以開口方向命名）
@@ -35,12 +45,22 @@ const SPRITE_CURVE_LEFT_DOWN := Rect2(193, 62, 16, 16) # 右上角
 const SPRITE_CURVE_RIGHT_UP := Rect2(146, 110, 16, 16) # 左下角
 const SPRITE_CURVE_LEFT_UP := Rect2(207, 111, 16, 16) # 右下角
 
+## 碰撞形狀：從礦車中心往腳下鐵軌的兩個開口各伸出一段，直線是一條長方形，彎道是 L 形。
+## 寬度與長度沿用原本的形狀（35×19 px）
+const COLLISION_WIDTH := 19.0
+const COLLISION_REACH := 17.5
+
 var is_moving := false
+var _collision_shapes: Array[CollisionShape2D] = []
 @onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
 ## 這次滑行最後撞上的可破壞障礙物（breakable 群組），停下時把它撞碎
 var _ram_target: Node = null
-var _cargo_count := 0
 var _stop_reason := "end"
+## 裝寶石的節點：用車斗開口做成的遮罩裁切子節點（寶石）
+var _cargo_holder: Sprite2D
+var _cargo_items: Array[Sprite2D] = []
+## 各張礦車圖案的遮罩與寶石位置，算過就留著
+static var _cargo_layouts := {}
 
 func _ready() -> void:
 	add_to_group("minecart")
@@ -55,6 +75,9 @@ func _ready() -> void:
 
 	if snap_to_cell_on_ready:
 		global_position = _cell_to_world(_world_to_cell(global_position))
+	if _sprite != null:
+		_sprite.region_rect = SPRITE_HORIZONTAL
+		_update_collision(SPRITE_HORIZONTAL)
 	_update_sprite()
 
 func _process(_delta: float) -> void:
@@ -74,6 +97,49 @@ func _update_sprite() -> void:
 	var region := sprite_region_for(connections)
 	if region.has_area() and _sprite.region_rect != region:
 		_sprite.region_rect = region
+		_layout_cargo()
+		_update_collision(region)
+
+## 依礦車圖案的朝向換碰撞形狀：每個開口方向一個長方形，從中心往那個方向伸出 COLLISION_REACH
+func _update_collision(region: Rect2) -> void:
+	var directions := opening_directions(region)
+	if directions.is_empty():
+		return
+	if _collision_shapes.is_empty():
+		var original := get_node_or_null("CollisionShape2D") as CollisionShape2D
+		if original == null:
+			return
+		original.scale = Vector2.ONE
+		original.position = Vector2.ZERO
+		var second := CollisionShape2D.new()
+		second.name = "CollisionShape2D_2"
+		add_child(second)
+		_collision_shapes = [original, second]
+	for i in _collision_shapes.size():
+		var direction: Vector2 = directions[i]
+		var arm := RectangleShape2D.new()
+		var length := COLLISION_REACH + COLLISION_WIDTH / 2.0
+		arm.size = Vector2(length, COLLISION_WIDTH) if direction.x != 0.0 else Vector2(COLLISION_WIDTH, length)
+		_collision_shapes[i].shape = arm
+		# 長方形從中心往回多蓋半個寬度，兩段在中心重疊，彎道的轉角才不會缺一塊
+		_collision_shapes[i].position = direction * (length / 2.0 - COLLISION_WIDTH / 2.0)
+
+## 某張礦車圖案對應的兩個鐵軌開口方向
+static func opening_directions(region: Rect2) -> Array[Vector2]:
+	match region:
+		SPRITE_HORIZONTAL:
+			return [Vector2.LEFT, Vector2.RIGHT]
+		SPRITE_VERTICAL:
+			return [Vector2.UP, Vector2.DOWN]
+		SPRITE_CURVE_RIGHT_DOWN:
+			return [Vector2.RIGHT, Vector2.DOWN]
+		SPRITE_CURVE_LEFT_DOWN:
+			return [Vector2.LEFT, Vector2.DOWN]
+		SPRITE_CURVE_RIGHT_UP:
+			return [Vector2.RIGHT, Vector2.UP]
+		SPRITE_CURVE_LEFT_UP:
+			return [Vector2.LEFT, Vector2.UP]
+	return []
 
 ## 某種鐵軌開口組合要用的礦車圖案；認不得的組合回傳空的 Rect2
 static func sprite_region_for(connections: Array) -> Rect2:
@@ -333,17 +399,84 @@ func _slide_to(pos: Vector2) -> void:
 	global_position = pos
 	_update_sprite()
 
-## 把收到的寶石畫在車斗裡，讓礦車看起來有載東西
+## 把收到的寶石放進車斗，讓礦車看起來有載東西
 func add_cargo(texture: Texture2D, region: Rect2) -> void:
+	if _sprite == null:
+		return
+	if _cargo_holder == null:
+		_cargo_holder = Sprite2D.new()
+		_cargo_holder.name = "Cargo"
+		_cargo_holder.clip_children = CanvasItem.CLIP_CHILDREN_ONLY
+		# 遮罩比礦車圖案高出 CARGO_OVERFLOW，多出來的在上方
+		_cargo_holder.offset = Vector2(0, -CARGO_OVERFLOW / 2.0)
+		_sprite.add_child(_cargo_holder)
 	var cargo := Sprite2D.new()
 	cargo.texture = texture
 	cargo.region_enabled = true
 	cargo.region_rect = region
-	cargo.position = CARGO_OFFSETS[_cargo_count % CARGO_OFFSETS.size()]
 	cargo.scale = Vector2.ZERO
-	add_child(cargo)
-	_cargo_count += 1
+	_cargo_holder.add_child(cargo)
+	_cargo_items.append(cargo)
+	_layout_cargo()
 	create_tween().tween_property(cargo, "scale", Vector2(CARGO_SCALE, CARGO_SCALE), 0.15)
+
+## 依目前的礦車圖案換遮罩、把寶石排到開口裡；後排的先畫，前排的蓋在上面
+func _layout_cargo() -> void:
+	if _cargo_holder == null:
+		return
+	var layout := cargo_layout(_sprite.region_rect)
+	_cargo_holder.texture = layout["mask"]
+	var spots: Array = layout["spots"]
+	var half := _sprite.region_rect.size / 2.0
+	for i in _cargo_items.size():
+		_cargo_items[i].position = spots[i % spots.size()] - half
+	var ordered := _cargo_items.duplicate()
+	ordered.sort_custom(func(a: Sprite2D, b: Sprite2D) -> bool: return a.position.y < b.position.y)
+	for i in ordered.size():
+		_cargo_holder.move_child(ordered[i], i)
+
+## 某張礦車圖案的車斗開口：每一欄的 Vector3i(欄, 最上一列, 最下一列)
+static func cargo_opening(region: Rect2) -> Array[Vector3i]:
+	var columns: Array[Vector3i] = []
+	match region:
+		SPRITE_HORIZONTAL:
+			for x in range(2, 14):
+				columns.append(Vector3i(x, 2, 4))
+		SPRITE_VERTICAL:
+			for x in range(4, 12):
+				columns.append(Vector3i(x, 2, 10))
+		SPRITE_CURVE_RIGHT_DOWN, SPRITE_CURVE_LEFT_UP:
+			columns = OPENING_SLASH
+		SPRITE_CURVE_LEFT_DOWN, SPRITE_CURVE_RIGHT_UP:
+			columns = OPENING_BACKSLASH
+	return columns
+
+## 某張礦車圖案的遮罩（ImageTexture）與寶石位置（圖案左上角起算的像素座標）
+static func cargo_layout(region: Rect2) -> Dictionary:
+	if _cargo_layouts.has(region):
+		return _cargo_layouts[region]
+	var columns := cargo_opening(region)
+	var size := Vector2i(region.size)
+	# 遮罩：開口每一欄從最下一列往上全部打開，再往上多開 CARGO_OVERFLOW 列，寶石可以從車斗露出頭
+	var mask := Image.create(size.x, size.y + CARGO_OVERFLOW, false, Image.FORMAT_RGBA8)
+	for column in columns:
+		for y in column.z + 1 + CARGO_OVERFLOW:
+			mask.set_pixel(column.x, y, Color.WHITE)
+	var spots: Array[Vector2] = []
+	if not columns.is_empty():
+		for i in CARGO_SPOTS.size():
+			var column: Vector3i = columns[roundi(CARGO_SPOTS[i] * (columns.size() - 1))]
+			var depth := column.z - column.y + 1
+			# 寶石中心放在開口下緣往上一點：開口淺的（橫向）寶石下緣剛好被前壁擋住，深的放在開口中間偏前
+			var y := column.z + 1 - maxf(1.5, depth * 0.35)
+			if i >= CARGO_BACK_ROW_FROM:
+				y -= CARGO_BACK_ROW_RISE
+			spots.append(Vector2(column.x + 0.5, y))
+	else:
+		spots.append(region.size / 2.0)
+	var layout := {"mask": ImageTexture.create_from_image(mask), "spots": spots}
+	_cargo_layouts[region] = layout
+	return layout
 
 ## 某個世界座標落在哪一格。玩家用來判斷礦車是不是在自己面對的那一格
 func cell_of(world_pos: Vector2) -> Vector2i:
