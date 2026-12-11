@@ -19,7 +19,7 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
 
 - `Assets/Script/player.gd`：玩家狀態機（IDLE／MOVE／CHARGE／PUSH），以及尋找相鄰的礦車。按住空白鍵蓄滿、放開才推，沒蓄滿放開是取消；`require_charge` 關掉會變成按一下就推。
 - `Assets/Script/player_visual.gd`：玩家四向動畫，由 `player.gd` 驅動。
-- `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。成功推動時發出 `pushed` 訊號。`rails_only`（預設開啟）讓礦車只能沿著鐵軌的開口移動，關掉就是可以推離鐵軌的舊規則。滑行被 `breakable` 群組的東西擋下時，停下後呼叫它的 `ram_hit()`。停下時發出 `stopped` 訊號；`add_cargo()` 把收到的寶石畫在車斗裡。
+- `Assets/Scenes/Minecart.gd`：礦車的推動與沿鐵軌滑行。腳本放在 Scenes 資料夾，不在 Script。成功推動時發出 `pushed` 訊號。`rails_only`（預設開啟）讓礦車只能沿著鐵軌的開口移動，關掉就是可以推離鐵軌的舊規則。滑行被 `breakable` 群組的東西擋下時，停下後呼叫它的 `ram_hit()`。停下時發出 `stopped` 訊號；`add_cargo()` 把收到的寶石畫在車斗裡。圖案依所在格子的鐵軌切換：直線用橫向或直向、彎道用斜向，對照在 `sprite_region_for()`。
 - `Assets/Script/level.gd`：掛在主場景根節點。開始時依 `levels.gd` 建立目前的關卡（地板、鐵軌、起點終點、礦車、寶石、石頭與零件，並把鏡頭與背景圖對準關卡中央；蓋掉場景裡畫的地圖、礦車與寶石；根節點的 `use_level_data` 關掉就用場景原本的內容），計算寶石與推動次數、寶石全部收集且每台礦車都停在自己的終點時過關並依推動次數給星數，介面交給 `game_ui.gd`、特效交給 `fx.gd`，`Enter` 進下一關、`R`（`reset_level`）重新開始，並在看得到的地板外圍產生看不見的牆（`FloorWalls`）。目前的關卡編號放在 static 變數 `level_index`，重新載入場景後仍保留。
 - `Assets/Script/game_ui.gd`：全部的介面，由 `level.gd` 建立。HUD、零件列、可用 H 開關的提示與操作說明、主選單、暫停選單、選關、過關與全破畫面。選單只用鍵盤操作，開著時會暫停場景樹（這個節點設成暫停時照常運作）。選了會換關的項目時呼叫 `level.ui_action(id)`。
 - `Assets/Script/fx.gd`：畫面震動、粒子、頓格。礦車停下時的 `impact` 訊號、石頭、寶石、零件、開關、過關都會接到這裡。

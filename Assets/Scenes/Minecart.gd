@@ -26,7 +26,17 @@ signal impact(at: Vector2, direction: Vector2, reason: String, cells: int)
 const CARGO_OFFSETS: Array[Vector2] = [Vector2(0, -15), Vector2(-9, -13), Vector2(9, -13), Vector2(-4, -20), Vector2(5, -20)]
 const CARGO_SCALE := 2.0
 
+## 礦車在 MineCar.png 裡的圖案。素材把礦車畫成繞一圈環狀鐵軌：上下兩張是橫向、左右兩張是直向，
+## 四個角是轉彎中的斜向，各自對應那個角的彎道（以開口方向命名）
+const SPRITE_HORIZONTAL := Rect2(176, 60, 16, 17)
+const SPRITE_VERTICAL := Rect2(160, 80, 16, 16)
+const SPRITE_CURVE_RIGHT_DOWN := Rect2(159, 62, 16, 16) # 左上角
+const SPRITE_CURVE_LEFT_DOWN := Rect2(193, 62, 16, 16) # 右上角
+const SPRITE_CURVE_RIGHT_UP := Rect2(146, 110, 16, 16) # 左下角
+const SPRITE_CURVE_LEFT_UP := Rect2(207, 111, 16, 16) # 右下角
+
 var is_moving := false
+@onready var _sprite: Sprite2D = get_node_or_null("Sprite2D")
 ## 這次滑行最後撞上的可破壞障礙物（breakable 群組），停下時把它撞碎
 var _ram_target: Node = null
 var _cargo_count := 0
@@ -45,6 +55,47 @@ func _ready() -> void:
 
 	if snap_to_cell_on_ready:
 		global_position = _cell_to_world(_world_to_cell(global_position))
+	_update_sprite()
+
+func _process(_delta: float) -> void:
+	_update_sprite()
+
+## 依礦車所在格子的鐵軌換圖：直線用橫向或直向，彎道用斜向。
+## 滑行時越過格子的一半就換成下一格的圖。不在鐵軌上時保留原本的圖。
+func _update_sprite() -> void:
+	if _sprite == null or tile_map == null:
+		return
+	var tile_data := tile_map.get_cell_tile_data(_world_to_cell(global_position))
+	if tile_data == null:
+		return
+	var connections = tile_data.get_custom_data(RAIL_DIRECTION_LAYER)
+	if connections is not Array:
+		return
+	var region := sprite_region_for(connections)
+	if region.has_area() and _sprite.region_rect != region:
+		_sprite.region_rect = region
+
+## 某種鐵軌開口組合要用的礦車圖案；認不得的組合回傳空的 Rect2
+static func sprite_region_for(connections: Array) -> Rect2:
+	var left := Vector2.LEFT in connections
+	var right := Vector2.RIGHT in connections
+	var up := Vector2.UP in connections
+	var down := Vector2.DOWN in connections
+	var horizontal := left or right
+	var vertical := up or down
+	if horizontal and not vertical:
+		return SPRITE_HORIZONTAL
+	if vertical and not horizontal:
+		return SPRITE_VERTICAL
+	if right and down:
+		return SPRITE_CURVE_RIGHT_DOWN
+	if left and down:
+		return SPRITE_CURVE_LEFT_DOWN
+	if right and up:
+		return SPRITE_CURVE_RIGHT_UP
+	if left and up:
+		return SPRITE_CURVE_LEFT_UP
+	return Rect2()
 
 ## 依序找：叫 rail_textrue 的兄弟節點 → 叫 rail 的兄弟節點 → 第一個 TileMapLayer 兄弟節點
 func _find_rail_layer() -> TileMapLayer:
@@ -260,7 +311,8 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 	for i in range(1, route.size()):
 		var target_pos := route[i]
 		# 每滑行一格消耗固定的 PUSH_DURATION 時間，直線多格時會形成流暢的連續移動
-		tween.tween_property(self, "global_position", target_pos, PUSH_DURATION)
+		# 用 tween_method 移動，才能在同一個 frame 換圖（Tween 在 _process 之後才更新位置）
+		tween.tween_method(_slide_to, route[i - 1], target_pos, PUSH_DURATION)
 		# 到達這一格後下一段換了方向，就是轉彎
 		if i + 1 < route.size() and not (route[i + 1] - target_pos).normalized().is_equal_approx((target_pos - route[i - 1]).normalized()):
 			tween.tween_callback(AudioManager.play_sfx.bind("cart_turn"))
@@ -276,6 +328,10 @@ func _start_route_tween(route: Array[Vector2]) -> void:
 		impact.emit(global_position, last_direction, _stop_reason, route.size() - 1)
 		stopped.emit()
 	)
+
+func _slide_to(pos: Vector2) -> void:
+	global_position = pos
+	_update_sprite()
 
 ## 把收到的寶石畫在車斗裡，讓礦車看起來有載東西
 func add_cargo(texture: Texture2D, region: Rect2) -> void:
