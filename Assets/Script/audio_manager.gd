@@ -26,11 +26,11 @@ const SFX_FILES := {
 	"level_clear": "level_clear.wav",
 	"transition": "transition.wav",
 	"footstep": ["footstep_1.wav", "footstep_2.wav"],
-	# 以下三個先借用既有的音檔，還沒有專屬的音效
-	"rock_break": "cart_stop_alt1.wav",
-	"rail_place": "cart_turn.wav",
-	"rail_remove": "push_alt.wav",
-	"switch": "cart_stop_alt2.wav",
+	# 以下四個由 tools/make_sfx.py 合成
+	"rock_break": "rock_break.wav",
+	"rail_place": "rail_place.wav",
+	"rail_remove": "rail_remove.wav",
+	"switch": "switch.wav",
 }
 
 ## 持續音效：用 start_held() 開始、stop_held() 結束。loop 為 true 的會循環到被停止為止
@@ -50,9 +50,9 @@ const VOLUME_DB := {
 	"transition": -6.0,
 	"footstep": -14.0,
 	"rock_break": -2.0,
-	"rail_place": -12.0,
-	"rail_remove": -10.0,
-	"switch": -8.0,
+	"rail_place": -14.0,
+	"rail_remove": -12.0,
+	"switch": -10.0,
 	"charge": -18.0,
 	"cart_roll": -6.0,
 }

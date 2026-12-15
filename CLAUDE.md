@@ -34,7 +34,7 @@ Godot 4.6 製作的 GameJam 小遊戲：用有限的零件鋪鐵軌，推礦車�
 - `Assets/Script/breakable_rock.gd`：擋路的石頭（`breakable` 與 `walls` 群組），被滑行中的礦車撞到就碎。圖案用程式畫。
 - `Assets/Script/gem.gd`：掛在寶石的 Sprite2D 上。開始時對齊格子，執行時建立只偵測礦車（第 2 層）的 Area2D，礦車經過就收集。新增寶石時把這個腳本掛上去即可。
 - `Assets/Script/audio_manager.gd`：autoload「AudioManager」，負責背景音樂、環境音與全部音效。一次性音效用 `play_sfx(名稱)`，持續音效（蓄力、礦車滑行）用 `start_held()`／`stop_held()`。事件與檔名的對照表、音量都在這個檔案開頭。
-- `Assets/Audio/`：音檔（`sfx/`、`music/`），來源記在 `Assets/Audio/SOURCES.md`。`tools/make_bgm.py` 是背景音樂的產生腳本。
+- `Assets/Audio/`：音檔（`sfx/`、`music/`），來源記在 `Assets/Audio/SOURCES.md`。`tools/make_bgm.py` 是背景音樂的產生腳本，`tools/make_sfx.py` 合成撞碎石頭、放／拆鐵軌、開關四個音效。
 - `docs/`：遊戲設計文件。
 
 ## 協作與 Git

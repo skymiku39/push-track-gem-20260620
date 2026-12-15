@@ -6,6 +6,7 @@
 
 | 檔案 | 說明 |
 |---|---|
+| `sfx/rock_break.wav`、`sfx/rail_place.wav`、`sfx/rail_remove.wav`、`sfx/switch.wav` | 撞碎石頭、放下鐵軌、拆下鐵軌、壓到開關。由 `tools/make_sfx.py` 合成：`uv run --with numpy tools/make_sfx.py Assets/Audio/sfx`。原本借用其他音檔，2026-12-16 換成專屬音效。 |
 | `music/bgm_mine_loop.ogg` | 背景音樂。A 小調、92 BPM、16 小節（約 41.7 秒），可無縫循環。由 `tools/make_bgm.py` 合成：`python tools/make_bgm.py bgm.wav`，再用 ffmpeg 轉成 ogg。 |
 
 ## 取自 Sonniss GDC Game Audio Bundle
