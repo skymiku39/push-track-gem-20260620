@@ -555,7 +555,10 @@ func show_ending() -> void:
 		earned += best
 		if best < 3:
 			missing += 1
-	var detail := "這一輪總共推動 %d 次\n" % level.total_pushes()
+	# 推動次數只記在這次開啟遊戲以後過的關卡（不存檔）。從存檔繼續、沒有每一關都重過的話，總數會少算，所以不顯示
+	var detail := ""
+	if level.results.size() >= LevelData.LEVELS.size():
+		detail = "這一輪總共推動 %d 次\n" % level.total_pushes()
 	if missing == 0:
 		detail += "每一關都拿到三顆星！"
 	else:
