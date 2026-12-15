@@ -205,6 +205,6 @@ GameJam 小遊戲（2026-06-20 開始）。用 Godot 4.6 製作的 2D 俯視角�
 
 - 鐵軌滑行跑不起來的四個 bug（[#2](https://github.com/skymiku39/push-track-gem-20260620/issues/2)～[#5](https://github.com/skymiku39/push-track-gem-20260620/issues/5)）已在 [PR #17](https://github.com/skymiku39/push-track-gem-20260620/pull/17) 修正。
 - 環狀軌道讓遊戲卡死、偵測不到別台礦車、上了鐵軌就無法側推，以及 [#6](https://github.com/skymiku39/push-track-gem-20260620/issues/6) 除錯輸出，已在 [PR #18](https://github.com/skymiku39/push-track-gem-20260620/pull/18) 修正。
-- 前後遮擋：玩家、礦車、石頭、閘門依畫面上的 y 座標排前後（根節點的 y_sort），越下面的越前面；推的時候玩家一律在礦車上面。起點終點的文字標示被玩家蓋到時會淡出。原本只比較玩家和礦車，夾在兩台礦車中間、站在石頭或閘門後面時前後會錯。
+- 前後遮擋：玩家、礦車、石頭、閘門依畫面上的 y 座標排前後（根節點的 y_sort），越下面的越前面；蓄力與推的時候玩家一律在礦車上面。起點終點的文字標示被玩家蓋到時會淡出。原本只比較玩家和礦車，夾在兩台礦車中間、站在石頭或閘門後面時前後會錯。
 - 未使用的 `TrackTileMap.gd` 與隱藏的舊 `rail` 圖層已移除（[#7](https://github.com/skymiku39/push-track-gem-20260620/issues/7)）。
 - 還沒處理的：[#9](https://github.com/skymiku39/push-track-gem-20260620/issues/9) 在編輯器手動驗證。

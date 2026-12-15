@@ -34,9 +34,11 @@ const GOAL_ATLAS := Vector2i(17, 14)
 const MARKER_SCALE := 2.0
 ## 繪製順序（z_index）。根節點開啟 y_sort，同一個 z 的節點依 y 座標排序，畫面上越下面的越後畫：
 ## 地板與鐵軌最底下；起點終點圖示、寶石、開關這些貼在地上的東西在上面一層；
+## 放鐵軌的預覽與已放零件的角框再上面一層；
 ## 玩家、礦車、石頭、閘門這些站著的東西同一層，彼此依位置前後遮擋；文字標示、特效再上面
-const Z_GROUND := -2
-const Z_ON_GROUND := -1
+const Z_GROUND := -3
+const Z_ON_GROUND := -2
+const Z_RAIL_PREVIEW := -1
 const Z_STANDING := 0
 const Z_LABEL := 2
 ## 背景圖用同一個倍率放大（原本的場景把它橫向拉寬了），並把礦坑的中心對準關卡的中心
@@ -325,7 +327,7 @@ func _build_level(data: Dictionary) -> void:
 	if not parts.is_empty():
 		rail_builder = RAIL_BUILDER_SCRIPT.new()
 		rail_builder.name = "RailBuilder"
-		rail_builder.z_index = Z_ON_GROUND
+		rail_builder.z_index = Z_RAIL_PREVIEW
 		add_child(rail_builder)
 		rail_builder.setup(floor_layer, rail_layer, parts, get_tree().get_first_node_in_group("player") as Node2D)
 		rail_builder.changed.connect(_refresh_ui)

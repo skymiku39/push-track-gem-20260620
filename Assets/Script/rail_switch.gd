@@ -16,8 +16,8 @@ var cell_size := Vector2(48, 48)
 ## 被壓過的次數是不是奇數，只影響燈的顏色
 var is_pressed := false
 ## 停在開關上的礦車會把開關整個蓋住，這時在格子右上角另外畫一顆蓋在礦車上面的小燈。
-## z_index 是相對開關本身（貼在地上的那一層，-1）的，加 2 之後在礦車（0）上面
-const LAMP_Z_INDEX := 2
+## z_index 是相對開關本身（貼在地上的那一層，-2）的，加 3 之後在礦車（0）上面
+const LAMP_Z_INDEX := 3
 var _carts_on := 0
 var _lamp: Node2D
 

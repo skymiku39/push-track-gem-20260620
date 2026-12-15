@@ -32,7 +32,7 @@ const REACH_UP := 33.0
 const REACH_DOWN := 41.0
 const REACH_SIDE := 36.0
 ## 繪製順序：平常和礦車、石頭、閘門同一層（0），由關卡根節點的 y_sort 依位置排前後。
-## 推的動作會把頭和手伸進礦車那一格，所以推的時候提高一層，一律畫在礦車上面
+## 蓄力和推的時候手會伸進礦車那一格、蓄滿時有光圈，所以提高一層，一律畫在礦車上面
 const Z_STANDING := 0
 const Z_PUSHING := 1
 
@@ -87,9 +87,9 @@ func reach_point(direction: Vector2 = Vector2.ZERO) -> Vector2:
 		reach = REACH_UP if direction.y < 0.0 else REACH_DOWN
 	return global_position + direction * reach
 
-## 平常依位置和礦車等物件排前後（關卡根節點的 y_sort），推的時候畫在礦車上面
+## 平常依位置和礦車等物件排前後（關卡根節點的 y_sort），蓄力和推的時候畫在礦車上面
 func _update_draw_order() -> void:
-	z_index = Z_PUSHING if _state == State.PUSH else Z_STANDING
+	z_index = Z_PUSHING if _state == State.PUSH or _state == State.CHARGE else Z_STANDING
 
 func _refresh_standing_visual() -> void:
 	visual.refresh_standing_facing(_facing)
