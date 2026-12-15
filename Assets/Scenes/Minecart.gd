@@ -208,15 +208,14 @@ static func sprite_region_for(connections: Array) -> Rect2:
 		return SPRITE_CURVE_LEFT_UP
 	return Rect2()
 
-## 依序找：叫 rail_textrue 的兄弟節點 → 叫 rail 的兄弟節點 → 第一個 TileMapLayer 兄弟節點
+## 依序找：叫 rail_textrue 的兄弟節點 → 第一個 TileMapLayer 兄弟節點
 func _find_rail_layer() -> TileMapLayer:
 	var parent := get_parent()
 	if parent == null:
 		return null
-	for layer_name in ["rail_textrue", "rail"]:
-		var layer := parent.get_node_or_null(layer_name) as TileMapLayer
-		if layer != null:
-			return layer
+	var named := parent.get_node_or_null("rail_textrue") as TileMapLayer
+	if named != null:
+		return named
 	for child in parent.get_children():
 		if child is TileMapLayer:
 			return child

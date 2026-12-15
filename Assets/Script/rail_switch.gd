@@ -15,6 +15,11 @@ signal pressed(on: bool)
 var cell_size := Vector2(48, 48)
 ## 被壓過的次數是不是奇數，只影響燈的顏色
 var is_pressed := false
+## 停在開關上的礦車會把開關整個蓋住，這時在格子右上角另外畫一顆蓋在礦車上面的小燈。
+## z_index 是相對開關本身（貼在地上的那一層，-1）的，加 2 之後在礦車（0）上面
+const LAMP_Z_INDEX := 2
+var _carts_on := 0
+var _lamp: Node2D
 
 const PIXELS := [
 	"................",
@@ -48,12 +53,27 @@ func _ready() -> void:
 	area.add_child(shape)
 	add_child(area)
 	area.body_entered.connect(_on_body_entered)
+	area.body_exited.connect(_on_body_exited)
+	_lamp = Node2D.new()
+	_lamp.name = "Lamp"
+	_lamp.z_index = LAMP_Z_INDEX
+	_lamp.visible = false
+	_lamp.draw.connect(_draw_lamp)
+	add_child(_lamp)
+
+func _on_body_exited(body: Node) -> void:
+	if body.is_in_group("minecart"):
+		_carts_on = maxi(_carts_on - 1, 0)
+		_lamp.visible = _carts_on > 0
 
 func _on_body_entered(body: Node) -> void:
 	if not body.is_in_group("minecart"):
 		return
+	_carts_on += 1
+	_lamp.visible = true
 	is_pressed = not is_pressed
 	queue_redraw()
+	_lamp.queue_redraw()
 	pressed.emit(is_pressed)
 	AudioManager.play_sfx("switch")
 	for gate in get_tree().get_nodes_in_group("gate"):
@@ -67,3 +87,10 @@ func _draw() -> void:
 		"C": Color("6be36b") if is_pressed else Color("d4355d"),
 	}
 	PixelArt.draw(self, PIXELS, colors, cell_size)
+
+## 格子右上角的小燈：外框加上目前燈號的顏色
+func _draw_lamp() -> void:
+	var px := cell_size.x / 16.0
+	var center := Vector2(cell_size.x / 2.0 - px * 2.5, -cell_size.y / 2.0 + px * 2.5)
+	_lamp.draw_rect(Rect2(center - Vector2(px * 2.5, px * 2.5), Vector2(px * 5, px * 5)), Color("2b2433"))
+	_lamp.draw_rect(Rect2(center - Vector2(px * 1.5, px * 1.5), Vector2(px * 3, px * 3)), Color("6be36b") if is_pressed else Color("d4355d"))
