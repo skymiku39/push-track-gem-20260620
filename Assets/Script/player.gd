@@ -31,9 +31,10 @@ const FEET_OFFSET := Vector2(0, 8)
 const REACH_UP := 33.0
 const REACH_DOWN := 41.0
 const REACH_SIDE := 36.0
-## 繪製順序：被礦車擋住時和礦車同一層（靠節點順序排在後面），其他時候與推的時候蓋在礦車和起點終點的標示（第 2 層）上
-const Z_BEHIND_CART := 1
-const Z_FRONT_OF_CART := 3
+## 繪製順序：平常和礦車、石頭、閘門同一層（0），由關卡根節點的 y_sort 依位置排前後。
+## 蓄力和推的時候手會伸進礦車那一格、蓄滿時有光圈，所以提高一層，一律畫在礦車上面
+const Z_STANDING := 0
+const Z_PUSHING := 1
 
 var visual: PlayerVisual
 
@@ -86,22 +87,9 @@ func reach_point(direction: Vector2 = Vector2.ZERO) -> Vector2:
 		reach = REACH_UP if direction.y < 0.0 else REACH_DOWN
 	return global_position + direction * reach
 
-## 站在礦車上方（畫面上比較遠）時被礦車擋住，其他時候蓋在礦車上。
-## 推的動作會把頭伸到礦車那一格，所以推的時候一律畫在上面
+## 平常依位置和礦車等物件排前後（關卡根節點的 y_sort），蓄力和推的時候畫在礦車上面
 func _update_draw_order() -> void:
-	var in_front := true
-	if _state != State.PUSH:
-		var feet := feet_position()
-		for cart in get_tree().get_nodes_in_group("minecart"):
-			if not cart is Node2D:
-				continue
-			var cell := _cell_length_of(cart, Vector2.DOWN)
-			var offset: Vector2 = cart.global_position - feet
-			# 礦車要明顯在下方（超過四分之一格）才算擋在前面；同一列並排時玩家在上面
-			if offset.y > cell * 0.25 and offset.y < cell * 1.5 and absf(offset.x) < cell * 1.2:
-				in_front = false
-				break
-	z_index = Z_FRONT_OF_CART if in_front else Z_BEHIND_CART
+	z_index = Z_PUSHING if _state == State.PUSH or _state == State.CHARGE else Z_STANDING
 
 func _refresh_standing_visual() -> void:
 	visual.refresh_standing_facing(_facing)

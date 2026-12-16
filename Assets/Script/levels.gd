@@ -181,8 +181,8 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"name": "環狀礦坑",
-		"par": 3,
-		"hint": "環狀軌道有兩個缺口，零件卻只有兩塊，終點還在中間的支線上",
+		"par": 2,
+		"hint": "終點在中間的支線上。推過一次之後，把零件拆下來換個形狀、換個地方再用",
 		"parts": {"straight": 1, "curve": 1},
 		"tiles": [
 			"...........",
@@ -225,7 +225,7 @@ const LEVELS: Array[Dictionary] = [
 	},
 	{
 		"name": "開關",
-		"par": 3,
+		"par": 2,
 		"hint": "礦車壓到開關，閘門就會打開。閘門只擋礦車，人可以直接走過去",
 		"parts": {"straight": 1, "curve": 1},
 		"tiles": [

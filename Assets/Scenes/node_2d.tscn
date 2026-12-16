@@ -358,7 +358,7 @@ custom_data_layer_0/name = "軌道方向"
 custom_data_layer_0/type = 28
 sources/0 = SubResource("TileSetAtlasSource_xgr2a")
 
-[node name="Node2D" type="Node" unique_id=874265815]
+[node name="Node2D" type="Node2D" unique_id=874265815]
 script = ExtResource("5_level")
 
 [node name="Sprite2D" type="Sprite2D" parent="." unique_id=1427697870]
@@ -373,13 +373,6 @@ region_rect = Rect2(1.3179016, -0.10710907, 239.05487, 240.92047)
 position = Vector2(813, 455)
 scale = Vector2(3, 3)
 tile_map_data = PackedByteArray("AAD6/wAAAAAGABEAAAABAP3/AAAGABEAAAD7//7/AAACABAAAAD7////AAACABEAAAD7/wAAAAACABAAAAD8//7/AAADABAAAAD8////AAADABEAAAD8/wAAAAADABAAAAD9//7/AAACABAAAAD9////AAACABEAAAD9/wAAAAACABAAAAD+//7/AAADABAAAAD+////AAADABEAAAD+/wAAAAADABAAAAD///7/AAACABAAAAD/////AAACABEAAAD//wAAAAACABAAAAD7//3/AAACABEAAAD8//3/AAADABEAAAD9//3/AAACABEAAAD+//3/AAADABEAAAD///3/AAACABEAAAD7/wEAAAADABAAAAD8/wEAAAACABAAAAD9/wEAAAADABAAAAD+/wEAAAACABAAAAD//wEAAAADABAAAAD6////AAATAA4AAAA=")
-tile_set = SubResource("TileSet_802lj")
-
-[node name="rail" type="TileMapLayer" parent="." unique_id=1012986535]
-visible = false
-position = Vector2(813, 455)
-scale = Vector2(3, 3)
-tile_map_data = PackedByteArray("AAAAAP3/AAAJABAAAAD6/wEAAAAJABAAAAABAP3/AAARAA4AAAD5/wEAAAATAA4AAAA=")
 tile_set = SubResource("TileSet_802lj")
 
 [node name="rail_textrue" type="TileMapLayer" parent="." unique_id=1820191604]

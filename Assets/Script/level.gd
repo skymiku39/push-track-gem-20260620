@@ -1,4 +1,4 @@
-extends Node
+extends Node2D
 
 ## 關卡控制：依 levels.gd 的資料建立關卡、計算寶石與推動次數、判定過關與星數。
 ## 介面（HUD、選單、說明）交給 game_ui.gd，畫面特效交給 fx.gd，進度存檔在 progress.gd。
@@ -17,15 +17,12 @@ const DEBUG_SCRIPT := preload("res://Assets/Script/debug_panel.gd")
 const Progress := preload("res://Assets/Script/progress.gd")
 ## 三種寶石的代表色，收集時的粒子用
 const GEM_COLORS: Array[Color] = [Color("5fd3f3"), Color("e86cf0"), Color("e5486f")]
-## 有兩台礦車的關卡，用顏色區分礦車和各自的終點：1 號紅、2 號藍
-const CART_TINTS := {1: Color(1.0, 0.72, 0.72), 2: Color(0.62, 0.8, 1.0)}
+## 有兩台礦車的關卡，用顏色區分礦車和各自的起點、終點：1 號紅、2 號藍。
+## 只染礦車本身（self_modulate），車斗裡的寶石維持原色
+const CART_TINTS := {1: Color(1.0, 0.5, 0.5), 2: Color(0.55, 0.75, 1.0)}
 const GOAL_LABEL_COLORS := {1: Color("ff8fa3"), 2: Color("8fc2ff")}
-## 把紅色的終點圖示換成藍色（交換顏色通道）
-const BLUE_SHADER := "shader_type canvas_item;
-void fragment() {
-	COLOR = texture(TEXTURE, UV).gbra;
-}
-"
+## 交換顏色通道來換圖示的顏色：終點（紅）→ 藍；起點（綠）→ 紅或藍
+const RECOLOR_SWIZZLES := {"red_to_blue": "gbra", "green_to_red": "grba", "green_to_blue": "rbga"}
 const OBJECT_TEXTURE := preload("res://Assets/Image/MineCar.png")
 ## 三種寶石在 MineCar.png 裡的位置，依序輪流使用
 const GEM_REGIONS: Array[Rect2] = [Rect2(80, 32, 16, 16), Rect2(96, 32, 16, 16), Rect2(112, 32, 16, 16)]
@@ -35,9 +32,21 @@ const FLOOR_ATLAS_ORIGIN := Vector2i(2, 16) # 2×2 的棋盤格地板
 const START_ATLAS := Vector2i(19, 14)
 const GOAL_ATLAS := Vector2i(17, 14)
 const MARKER_SCALE := 2.0
+## 繪製順序（z_index）。根節點開啟 y_sort，同一個 z 的節點依 y 座標排序，畫面上越下面的越後畫：
+## 地板與鐵軌最底下；起點終點圖示、寶石、開關這些貼在地上的東西在上面一層；
+## 放鐵軌的預覽與已放零件的角框再上面一層；
+## 玩家、礦車、石頭、閘門這些站著的東西同一層，彼此依位置前後遮擋；文字標示、特效再上面
+const Z_GROUND := -3
+const Z_ON_GROUND := -2
+const Z_RAIL_PREVIEW := -1
+const Z_STANDING := 0
+const Z_LABEL := 2
 ## 背景圖用同一個倍率放大（原本的場景把它橫向拉寬了），並把礦坑的中心對準關卡的中心
 const BACKGROUND_SCALE := 4.5
 const BACKGROUND_PIT_CENTER := Vector2(120.6, 126.3) # 礦坑中心在背景圖裡的像素位置
+## 鏡頭對準關卡中央再往下偏這麼多（世界座標），讓關卡在畫面上偏上一點。
+## 下方疊著零件列與兩行的提示，不偏的話 7 列高的關卡最下排會被零件列擋住
+const CAMERA_DOWN_SHIFT := 24.0
 
 ## 目前在第幾關（從 0 算）。重新載入場景時要保留，所以用 static
 static var level_index := 0
@@ -92,6 +101,10 @@ var _level := {}
 var _level_center := Vector2.ZERO
 ## 這一關過關要不要記進存檔。用 override_level 載入的測試關卡不記
 var _records_progress := false
+## 起點、終點的文字標示。標示要蓋在停著的礦車上面，但不能蓋住玩家，所以玩家的圖案和它重疊時淡出
+var _marker_labels: Array[Label] = []
+const LABEL_FADED_ALPHA := 0.0
+const LABEL_FADE_SPEED := 12.0
 
 func _ready() -> void:
 	# 上一個場景可能是在選單開著（暫停）或頓格途中離開的
@@ -105,6 +118,10 @@ func _ready() -> void:
 		floor_layer = get_node_or_null("floor") as TileMapLayer
 	if rail_layer == null:
 		rail_layer = get_node_or_null("rail_textrue") as TileMapLayer
+	y_sort_enabled = true
+	for layer in [floor_layer, rail_layer]:
+		if layer != null:
+			layer.z_index = Z_GROUND
 	_records_progress = use_level_data and override_level.is_empty()
 	if use_level_data and floor_layer != null and rail_layer != null:
 		level_index = clampi(level_index, 0, LevelData.LEVELS.size() - 1)
@@ -217,7 +234,7 @@ func _build_level(data: Dictionary) -> void:
 	var level_center := floor_layer.to_global((Vector2(level_origin) + Vector2(width, tiles.size()) / 2.0) * tile_size)
 	_level_center = level_center
 	if camera != null:
-		camera.global_position = level_center
+		camera.global_position = level_center + Vector2(0, CAMERA_DOWN_SHIFT)
 	var background := get_node_or_null("Sprite2D") as Sprite2D
 	if background != null and background.texture != null:
 		background.scale = Vector2(BACKGROUND_SCALE, BACKGROUND_SCALE)
@@ -265,11 +282,14 @@ func _build_level(data: Dictionary) -> void:
 					var cart: Node2D = MINECART_SCENE.instantiate()
 					cart.position = world_pos
 					cart.set_meta("cart_id", cart_id)
-					if two_carts:
-						cart.modulate = CART_TINTS[cart_id]
 					add_child(cart)
+					if two_carts:
+						var cart_sprite := cart.get_node_or_null("Sprite2D") as CanvasItem
+						if cart_sprite != null:
+							cart_sprite.self_modulate = CART_TINTS[cart_id]
 				"o":
 					var switch: Node2D = SWITCH_SCRIPT.new()
+					switch.z_index = Z_ON_GROUND
 					switch.cell_size = cell_px
 					switch.position = world_pos
 					add_child(switch)
@@ -286,6 +306,7 @@ func _build_level(data: Dictionary) -> void:
 					gem.region_enabled = true
 					gem.region_rect = GEM_REGIONS[gem_count % GEM_REGIONS.size()]
 					gem.scale = Vector2(GEM_SCALE, GEM_SCALE)
+					gem.z_index = Z_ON_GROUND
 					gem.position = world_pos
 					add_child(gem)
 					gem_count += 1
@@ -306,6 +327,7 @@ func _build_level(data: Dictionary) -> void:
 	if not parts.is_empty():
 		rail_builder = RAIL_BUILDER_SCRIPT.new()
 		rail_builder.name = "RailBuilder"
+		rail_builder.z_index = Z_RAIL_PREVIEW
 		add_child(rail_builder)
 		rail_builder.setup(floor_layer, rail_layer, parts, get_tree().get_first_node_in_group("player") as Node2D)
 		rail_builder.changed.connect(_refresh_ui)
@@ -440,19 +462,26 @@ func _add_marker(atlas: Vector2i, world_pos: Vector2, marker_name: String, capti
 	marker.region_rect = Rect2(Vector2(atlas) * tile_size, tile_size)
 	marker.scale = Vector2(MARKER_SCALE, MARKER_SCALE)
 	marker.modulate.a = 0.9
+	marker.z_index = Z_ON_GROUND
 	marker.position = world_pos
+	# 兩台礦車時，起點和終點都換成該礦車的顏色
+	var recolor := ""
 	if atlas == GOAL_ATLAS and cart_id == 2:
+		recolor = "red_to_blue"
+	elif atlas == START_ATLAS and two_carts:
+		recolor = "green_to_red" if cart_id == 1 else "green_to_blue"
+	if recolor != "":
 		var shader := Shader.new()
-		shader.code = BLUE_SHADER
-		var blue := ShaderMaterial.new()
-		blue.shader = shader
-		marker.material = blue
+		shader.code = "shader_type canvas_item;\nvoid fragment() {\n\tCOLOR = texture(TEXTURE, UV).%s;\n}\n" % RECOLOR_SWIZZLES[recolor]
+		var material := ShaderMaterial.new()
+		material.shader = shader
+		marker.material = material
 	add_child(marker)
 
 	# 圖示會被停在上面的礦車擋住，所以在格子上緣再放一個蓋在礦車上面的文字標示
 	var label := Label.new()
 	label.text = caption
-	label.z_index = 2
+	label.z_index = Z_LABEL
 	label.add_theme_font_size_override("font_size", 13)
 	var label_color := Color("9df29d")
 	if atlas == GOAL_ATLAS or two_carts:
@@ -465,6 +494,32 @@ func _add_marker(atlas: Vector2i, world_pos: Vector2, marker_name: String, capti
 	label.size = Vector2(cell_px.x, 16)
 	label.position = world_pos + Vector2(-cell_px.x / 2.0, -cell_px.y / 2.0 - 12.0)
 	add_child(label)
+	_marker_labels.append(label)
+
+func _process(delta: float) -> void:
+	_fade_labels_under_player(delta)
+
+## 玩家的圖案（不透明的像素）和標示重疊時把標示淡出，離開後再淡入
+func _fade_labels_under_player(delta: float) -> void:
+	if _marker_labels.is_empty():
+		return
+	var player := get_tree().get_first_node_in_group("player") as Node2D
+	var sprite := player.get_node_or_null("Sprite2D") as Sprite2D if player != null else null
+	for label in _marker_labels:
+		var covered := sprite != null and _sprite_covers(sprite, Rect2(label.global_position, label.size))
+		var target := LABEL_FADED_ALPHA if covered else 1.0
+		label.modulate.a = move_toward(label.modulate.a, target, LABEL_FADE_SPEED * delta)
+
+## 在矩形範圍裡取樣幾個點，有任何一點落在圖案不透明的像素上就算重疊
+func _sprite_covers(sprite: Sprite2D, area: Rect2) -> bool:
+	var to_local := sprite.get_global_transform().affine_inverse()
+	var bounds := sprite.get_rect()
+	for ix in 7:
+		for iy in 3:
+			var point := to_local * (area.position + area.size * Vector2((ix + 0.5) / 7.0, (iy + 0.5) / 3.0))
+			if bounds.has_point(point) and sprite.is_pixel_opaque(point):
+				return true
+	return false
 
 func _on_switch_pressed(on: bool, at: Vector2) -> void:
 	fx.switch_pressed(at, on)

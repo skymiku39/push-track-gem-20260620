@@ -254,8 +254,15 @@ func _build_help_card() -> void:
 	_help_card.add_child(_help_rows)
 	_root.add_child(_help_card)
 
-## 操作說明的內容：[按鍵, 說明]。有零件的關卡才列出放置鐵軌的按鍵
-func help_entries(with_parts: bool) -> Array:
+## 操作說明的內容：[按鍵, 說明]。有零件的關卡才列出放置鐵軌的按鍵；
+## 只有一種零件時切換沒有作用，can_cycle 傳 false 就不列切換
+func help_entries(with_parts: bool, can_cycle := true) -> Array:
+	var entries := _all_help_entries(with_parts)
+	if not can_cycle:
+		entries = entries.filter(func(entry: Array) -> bool: return entry[1] != "切換零件")
+	return entries
+
+func _all_help_entries(with_parts: bool) -> Array:
 	if using_pad:
 		return PAD_HELP + (PAD_HELP_PARTS if with_parts else []) + PAD_HELP_SYSTEM
 	var entries := [["方向鍵", "移動"], ["按住空白鍵", "蓄力，蓄滿放開推"], ["提早放開", "取消蓄力"]]
@@ -264,12 +271,12 @@ func help_entries(with_parts: bool) -> Array:
 	entries.append_array([["R", "重來這一關"], ["H", "說明 開／關"], ["Esc", "選單"]])
 	return entries
 
-func _fill_help_rows(container: VBoxContainer, with_parts: bool) -> void:
+func _fill_help_rows(container: VBoxContainer, with_parts: bool, can_cycle := true) -> void:
 	for child in container.get_children():
 		container.remove_child(child)
 		child.queue_free()
 	container.add_child(_label("操作", 15, C_GOLD))
-	for entry in help_entries(with_parts):
+	for entry in help_entries(with_parts, can_cycle):
 		var row := HBoxContainer.new()
 		row.add_theme_constant_override("separation", 8)
 		row.add_child(_key_badge(entry[0]))
@@ -339,7 +346,7 @@ func refresh() -> void:
 	_menu_footer.text = pad_text(_menu_footer_text)
 	_tip.visible = Progress.help_on and tip != "" and not in_menu
 	_help_card.visible = Progress.help_on and not in_menu
-	_fill_help_rows(_help_rows, builder != null)
+	_fill_help_rows(_help_rows, builder != null, builder != null and builder.available_kinds().size() > 1)
 
 func _refresh_parts(builder: Node) -> void:
 	for child in _parts_row.get_children():
@@ -364,7 +371,11 @@ func _refresh_parts(builder: Node) -> void:
 		keys.add_theme_constant_override("separation", 6)
 		keys.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		var part_keys := ["X", "Y", "B"] if using_pad else ["Z", "X", "C"]
-		for entry in [[part_keys[0], "放／拆"], [part_keys[1], "旋轉"], [part_keys[2], "切換"]]:
+		var key_entries := [[part_keys[0], "放／拆"], [part_keys[1], "旋轉"]]
+		# 只有一種零件時切換沒有作用
+		if builder.available_kinds().size() > 1:
+			key_entries.append([part_keys[2], "切換"])
+		for entry in key_entries:
 			keys.add_child(_key_badge(entry[0]))
 			keys.add_child(_label(entry[1], 14, C_DIM))
 		_parts_row.add_child(keys)
@@ -544,7 +555,10 @@ func show_ending() -> void:
 		earned += best
 		if best < 3:
 			missing += 1
-	var detail := "這一輪總共推動 %d 次\n" % level.total_pushes()
+	# 推動次數只記在這次開啟遊戲以後過的關卡（不存檔）。從存檔繼續、沒有每一關都重過的話，總數會少算，所以不顯示
+	var detail := ""
+	if level.results.size() >= LevelData.LEVELS.size():
+		detail = "這一輪總共推動 %d 次\n" % level.total_pushes()
 	if missing == 0:
 		detail += "每一關都拿到三顆星！"
 	else:
