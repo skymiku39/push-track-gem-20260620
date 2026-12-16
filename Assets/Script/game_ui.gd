@@ -513,7 +513,8 @@ func show_levels() -> void:
 		var stars := int(Progress.best.get(i, 0))
 		var status := stars_text(stars) if stars > 0 else ("未過關" if unlocked else "未解鎖")
 		items.append({"id": "level:%d" % i, "text": "%d\n%s\n%s" % [i + 1, LevelData.LEVELS[i]["name"], status], "disabled": not unlocked})
-	open_menu("levels", "選擇關卡", "", "過關就會解鎖下一關", items, 5, "←→↑↓ 選擇　　Enter 確定　　Esc 返回")
+	# 排成兩列：12 關是 6×2
+	open_menu("levels", "選擇關卡", "", "過關就會解鎖下一關", items, ceili(items.size() / 2.0), "←→↑↓ 選擇　　Enter 確定　　Esc 返回")
 	# 預設停在目前這一關
 	var current: int = level.level_index
 	if current < _items.size() and not _items[current]["disabled"]:

@@ -229,7 +229,7 @@ func _build() -> void:
 
 	column.add_child(_title("跳到關卡"))
 	var levels := GridContainer.new()
-	levels.columns = 10
+	levels.columns = LevelData.LEVELS.size()
 	levels.add_theme_constant_override("h_separation", 3)
 	for index in LevelData.LEVELS.size():
 		levels.add_child(_button(str(index + 1), _go_to.bind(index)))
