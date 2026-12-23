@@ -227,6 +227,14 @@ func _set_charge_bar(ratio: float) -> void:
 func is_charge_full() -> bool:
 	return _state == State.CHARGE and _charge_duration_to_ratio(_charge_elapsed) >= 1.0
 
+## 蓄力中開了選單（場景樹暫停）：取消蓄力，不然在選單裡放開空白鍵，關掉選單後還是會推出去
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED and _state == State.CHARGE:
+		AudioManager.stop_held("charge")
+		_set_charge_bar(0.0)
+		_state = State.IDLE
+		_refresh_standing_visual()
+
 func _finish_charge() -> void:
 	AudioManager.stop_held("charge")
 	var push_ratio := _charge_duration_to_ratio(_charge_elapsed)

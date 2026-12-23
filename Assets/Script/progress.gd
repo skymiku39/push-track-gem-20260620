@@ -24,13 +24,18 @@ static func load_once() -> void:
 	if config.load(save_path) != OK:
 		return
 	unlocked = maxi(1, int(config.get_value("progress", "unlocked", 1)))
-	help_on = bool(config.get_value("settings", "help_on", true))
-	shake_on = bool(config.get_value("settings", "shake_on", true))
+	help_on = _as_bool(config.get_value("settings", "help_on", true), true)
+	shake_on = _as_bool(config.get_value("settings", "shake_on", true), true)
 	font_id = str(config.get_value("settings", "font", "cubic"))
 	best.clear()
-	var saved: Dictionary = config.get_value("progress", "best", {})
-	for key in saved:
-		best[int(key)] = int(saved[key])
+	var saved: Variant = config.get_value("progress", "best", {})
+	if saved is Dictionary:
+		for key in saved:
+			best[int(key)] = clampi(int(saved[key]), 0, 3)
+
+## 存檔被手動改壞（型別不對）時用預設值，不要讓腳本出錯
+static func _as_bool(value: Variant, fallback: bool) -> bool:
+	return value if value is bool else fallback
 
 static func save() -> void:
 	var config := ConfigFile.new()

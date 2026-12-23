@@ -1,0 +1,53 @@
+# PR 與 main 的更新都跑一次自動化測試（tests/run_tests.gd）
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  GODOT_RELEASE: 4.6.2-stable
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Download Godot
+        run: |
+          curl -sSL -o godot.zip "https://github.com/godotengine/godot/releases/download/${GODOT_RELEASE}/Godot_v${GODOT_RELEASE}_linux.x86_64.zip"
+          unzip -q godot.zip -d "$RUNNER_TEMP/godot"
+          mv "$RUNNER_TEMP/godot/Godot_v${GODOT_RELEASE}_linux.x86_64" "$RUNNER_TEMP/godot/godot"
+          rm godot.zip
+
+      - name: Import assets
+        run: timeout 300 "$RUNNER_TEMP/godot/godot" --headless --import || true
+
+      # Godot 遇到腳本錯誤時結束代碼仍然是 0，所以另外檢查輸出裡有沒有 SCRIPT ERROR
+      - name: Load main scene
+        run: |
+          set -o pipefail
+          timeout 120 "$RUNNER_TEMP/godot/godot" --headless --quit 2>&1 | tee "$RUNNER_TEMP/load.log"
+          if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/load.log"; then
+            echo "::error::載入主場景時出現 SCRIPT ERROR"
+            exit 1
+          fi
+
+      - name: Run tests
+        run: |
+          set -o pipefail
+          timeout 300 "$RUNNER_TEMP/godot/godot" --headless --fixed-fps 60 --script res://tests/run_tests.gd 2>&1 | tee "$RUNNER_TEMP/tests.log"
+          if grep -q "SCRIPT ERROR" "$RUNNER_TEMP/tests.log"; then
+            echo "::error::測試輸出裡有 SCRIPT ERROR"
+            exit 1
+          fi
