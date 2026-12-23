@@ -226,6 +226,10 @@ func _find_rail_layer() -> TileMapLayer:
 func get_pushed(direction: Vector2, distance: float = FALLBACK_CELL_SIZE, source_body: Node2D = null) -> bool:
 	if is_moving:
 		return false
+	# 別台礦車還在滑行時不能推：路線是用推的當下別台的位置和閘門的狀態算的，等它停下再推才算得準
+	for other in get_tree().get_nodes_in_group("minecart"):
+		if other != self and other.get("is_moving"):
+			return false
 
 	# 將任意方向轉換為絕對的上下左右
 	var cardinal := _to_cardinal(direction)
@@ -332,6 +336,9 @@ func _calculate_slide_route(start_dir: Vector2, source_body: Node2D) -> Array[Ve
 			# 前方有牆壁、障礙物或其他礦車，在這一格停下；是可破壞的障礙物就記下來，停下時撞碎
 			_ram_target = _find_in_group("breakable", next_grid)
 			_stop_reason = "rock" if _ram_target != null else "blocked"
+			# 鐵軌鋪到地板邊緣：擋下它的是地板外圍看不見的牆，照滑到盡頭處理（自己煞停），不是撞上東西
+			if _ram_target == null and tile_map.get_cell_tile_data(next_grid) == null and _find_in_group("minecart", next_grid) == null:
+				_stop_reason = "end"
 			break
 
 		# B. 鐵軌檢查：讀取下一格的 Tile 資料

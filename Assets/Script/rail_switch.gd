@@ -19,6 +19,9 @@ var is_pressed := false
 ## z_index 是相對開關本身（貼在地上的那一層，-2）的，加 3 之後在礦車（0）上面
 const LAMP_Z_INDEX := 3
 var _carts_on := 0
+## 正壓著開關的礦車。礦車換圖案時會換掉碰撞形狀（等於離開又進來一次），掉格時前後兩塊形狀也可能
+## 一出一進，所以不靠 body_exited 判斷離開：礦車的中心離開這一格夠遠才算，不然一次經過會切換好幾次
+var _pressing: Array[Node2D] = []
 var _lamp: Node2D
 
 const PIXELS := [
@@ -66,11 +69,20 @@ func _on_body_exited(body: Node) -> void:
 		_carts_on = maxi(_carts_on - 1, 0)
 		_lamp.visible = _carts_on > 0
 
+func _physics_process(_delta: float) -> void:
+	for i in range(_pressing.size() - 1, -1, -1):
+		var cart := _pressing[i]
+		if not is_instance_valid(cart) or cart.global_position.distance_to(global_position) > cell_size.x * 0.9:
+			_pressing.remove_at(i)
+
 func _on_body_entered(body: Node) -> void:
 	if not body.is_in_group("minecart"):
 		return
 	_carts_on += 1
 	_lamp.visible = true
+	if body in _pressing:
+		return
+	_pressing.append(body)
 	is_pressed = not is_pressed
 	queue_redraw()
 	_lamp.queue_redraw()
