@@ -212,6 +212,8 @@ func _load_held() -> void:
 		player.name = "Held_" + held_name
 		player.bus = SFX_BUS
 		player.stream = stream
+		# 這個節點暫停時照常運作；持續音效要跟著遊戲暫停，不然開著選單時礦車的滑行聲會一直響
+		player.process_mode = Node.PROCESS_MODE_PAUSABLE
 		add_child(player)
 		_held_players[held_name] = player
 

@@ -194,13 +194,9 @@ func restart() -> void:
 func is_last_level() -> bool:
 	return level_index >= LevelData.LEVELS.size() - 1
 
-## 過關後進下一關；最後一關過關後回到第一關，並把累計次數歸零
+## 過關後進下一關（最後一關的過關選單是「看結果」，不會走到這裡）
 func next_level() -> void:
-	if is_last_level():
-		results.clear()
-		go_to_level(0)
-	else:
-		go_to_level(level_index + 1)
+	go_to_level(level_index + 1)
 
 func go_to_level(index: int) -> void:
 	level_index = clampi(index, 0, LevelData.LEVELS.size() - 1)
@@ -525,5 +521,10 @@ func _on_switch_pressed(on: bool, at: Vector2) -> void:
 	fx.switch_pressed(at, on)
 
 func _show_clear_card() -> void:
-	if is_cleared and ui != null and not ui.is_menu_open():
-		ui.show_clear()
+	if not is_cleared or ui == null or not is_inside_tree():
+		return
+	if ui.is_menu_open():
+		# 剛好開著暫停選單：等它關掉再顯示，不然過關畫面就不會出現了
+		get_tree().create_timer(0.3).timeout.connect(_show_clear_card)
+		return
+	ui.show_clear()

@@ -49,6 +49,7 @@ var _menu_stack: Array[String] = []
 var _items: Array = [] # 每一項是 {id, text, disabled, panel, label}
 var _selected := 0
 var _columns := 1
+var _accept_locked_until := 0
 
 var _root: Control
 var _level_label: Label
@@ -441,6 +442,8 @@ func close_menu() -> void:
 	_items = []
 	_dim.visible = false
 	get_tree().paused = false
+	# 用空白鍵／A 確定選單時，同一下不要讓玩家開始蓄力
+	Input.action_release("push_charge")
 	refresh()
 
 func _update_selection() -> void:
@@ -545,6 +548,8 @@ func show_clear() -> void:
 	items.append({"id": "restart", "text": "再挑戰一次"})
 	items.append({"id": "levels", "text": "選擇關卡"})
 	open_menu("clear", "過關！", stars_text(level.stars), detail, items, 1, "↑↓ 選擇　　Enter 確定　　R 重來")
+	# 過關畫面是自己跳出來的：剛好在按空白鍵蓄力的話，不要馬上被當成選了「下一關」
+	_accept_locked_until = Time.get_ticks_msec() + 400
 
 func show_ending() -> void:
 	_menu_stack.clear()
@@ -682,8 +687,30 @@ func _note_device(event: InputEvent) -> void:
 			show_help()
 			_menu_stack = stack
 
+## 滑鼠在選單裡：移到項目上就選取，按左鍵確定（網頁版的玩家常會直接用滑鼠點）
+func _mouse_input(event: InputEventMouse) -> void:
+	var hovered := -1
+	for i in _items.size():
+		var panel: Control = _items[i]["panel"]
+		if not _items[i]["disabled"] and panel.get_global_rect().has_point(event.position):
+			hovered = i
+			break
+	if hovered < 0:
+		return
+	if hovered != _selected:
+		_selected = hovered
+		_update_selection()
+	var button := event as InputEventMouseButton
+	if button != null and button.pressed and button.button_index == MOUSE_BUTTON_LEFT:
+		get_viewport().set_input_as_handled()
+		_activate()
+
 func _input(event: InputEvent) -> void:
 	if level == null:
+		return
+	if event is InputEventMouse:
+		if menu_id != "":
+			_mouse_input(event)
 		return
 	if event is InputEventKey:
 		if not event.pressed or event.echo:
@@ -708,7 +735,8 @@ func _input(event: InputEvent) -> void:
 			"ui_right":
 				_move_selection(1)
 			"ui_accept":
-				_activate()
+				if Time.get_ticks_msec() >= _accept_locked_until:
+					_activate()
 			"ui_cancel", "pause_menu":
 				_back()
 			"reset_level":
@@ -729,7 +757,10 @@ func _input(event: InputEvent) -> void:
 	viewport.set_input_as_handled()
 	match action:
 		"pause_menu":
-			show_pause_menu()
+			if level.is_cleared:
+				show_clear()
+			else:
+				show_pause_menu()
 		"reset_level":
 			level.ui_action("restart")
 		"toggle_help":
