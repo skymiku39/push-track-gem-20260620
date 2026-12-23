@@ -10,7 +10,10 @@ config_version=5
 
 [application]
 
-config/name="push-track-gem_20260620"
+config/name="礦坑推推車"
+config/description="用有限的零件鋪鐵軌，推礦車撞碎石頭、收集寶石的解謎小遊戲。"
+config/use_custom_user_dir=true
+config/custom_user_dir_name="push-track-gem_20260620"
 run/main_scene="uid://baxvfy6len3rh"
 config/features=PackedStringArray("4.6", "GL Compatibility")
 config/icon="res://icon.svg"
